@@ -73,3 +73,20 @@ Input channels 1–40 synchronize via /$ctl/$stat/selidx. Other groups are local
 
 ## 0.12.4.1 – SELECT feedback index fix
 Prefer numeric display string in WING selection replies over absolute enum index. Plain integer replies retain previous mapping. Hardware reply format remains to be confirmed.
+
+## WING-LIVE playback
+
+Playback uses the SD slot configured by `RecordingSDCard`. On the X-Touch, use
+`<<` and `>>` while stopped to select a session. The Satellite shows the SD
+recording list for five seconds and highlights the selection. The X-Touch
+timecode display shows the first ten supported characters of the session name
+when available. The list falls back to the recording timestamp or session
+number if the WING does not return the names. The recording timer takes
+priority while recording.
+
+Press PLAY to start the selected session and STOP to end playback or recording.
+During playback, the Satellite displays the active session name and elapsed
+time / total duration. Turn the jog wheel for jumps of one second per step. Card
+writes are disabled in ReadOnly mode. Playback uses the WING's existing
+routing and WING-LIVE playback settings. Verify session selection, display and
+seeking on the console before using playback during a rehearsal.

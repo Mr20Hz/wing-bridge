@@ -150,13 +150,52 @@ class View:
             if isinstance(db,(int,float)) and math.isfinite(db) and db>-90: self.rect(xx,1050,92*scale(db),70,'#00df60')
             self.text(str(a.get('Name') or '—')[:7],xx+46,1085,18)
         self.text('EQ · MODELLIERTER FREQUENZGANG',1880,1170,22,anchor='e')
+    def draw_playback(self, overlay):
+        if not overlay:
+            return
+        sessions = overlay.get('Sessions') or []
+        selected = overlay.get('Selected', -1)
+        self.cr.set_source_rgba(0, 0, 0, .68)
+        self.cr.paint()
+        self.rect(72, 127, 1776, 945, '#1a212a')
+        self.text('SD RECORDINGS', 104, 173, 32, anchor='w')
+        if not sessions:
+            self.text(overlay.get('Status') or 'No recordings', 104, 230, anchor='w')
+            return
+        self.text(f'{len(sessions)} recordings', 1816, 173, 24, anchor='e')
+        columns = (len(sessions) + 24) // 25
+        width = 1712 / columns
+        for index, name in enumerate(sessions):
+            column, row = divmod(index, 25)
+            x, y = 104 + column * width, 213 + row * 32
+            if index == selected:
+                self.rect(x, y, width - 8, 30, '#25445a')
+            self.cr.save()
+            self.cr.rectangle(x, y, width - 8, 30)
+            self.cr.clip()
+            self.text(f'{index + 1:02d}  {name}', x + 8, y + 15, 23, anchor='w')
+            self.cr.restore()
+
+    def draw_now_playing(self, playback):
+        if not playback:
+            return
+        self.cr.save()
+        self.cr.rectangle(40, 1135, 1350, 62)
+        self.cr.clip()
+        label = f"▶ {playback['Elapsed']} / {playback['Duration']}   {playback['Name']}"
+        self.text(label, 40, 1170, 32, '#4ade80', 'w')
+        self.cr.restore()
+
     def draw(self,widget,cr):
         self.cr=cr; cr.save(); cr.scale(widget.get_allocated_width()/1920,widget.get_allocated_height()/1200)
         self.rect(0,0,1920,1200,'#101318')
         f,t=latest; f=f or {}; now=time.monotonic(); online=bool(f.get('Online') and now-t<1); channels=f.get('Channels') or []
         self.text('WING SATELLITE',40,50,32,anchor='w'); self.text('● CONNECTED' if online else '● OFFLINE',960,50,26,'#4ade80' if online else '#f87171'); self.text(f"F{f.get('Layer','–')} · {str(f.get('Mode','WAITING')).upper()}",1880,50,28,anchor='e'); self.rect(40,85,1840,2,'#303943')
         if str(f.get('Mode','')).startswith('eq') and online:
-            self.draw_eq(f,channels); cr.restore(); return False
+            self.draw_eq(f,channels)
+            self.draw_now_playing(f.get('NowPlaying'))
+            self.draw_playback(f.get('Playback'))
+            cr.restore(); return False
         self.text('EXTENDER',485,125); self.text('X-TOUCH',1320,125)
         for d in [0,-6,-12,-18,-24,-36,-48,-60,-72]: self.text(str(d),65,970-800*scale(d),20,anchor='e')
         for i in range(17):
@@ -178,7 +217,11 @@ class View:
             self.text('MAIN' if i==16 else str(i+1),x+48,1085,19)
             if online and a.get('Mute'): self.text('M',x+12,180,19,'#f87171')
             if online and a.get('Solo'): self.text('S',x+76,180,19,'#fde047')
-        self.rect(40,1120,1840,2,'#303943'); self.text('● REC '+str(f.get('Elapsed','')) if online and f.get('Recording')=='REC' else '',40,1170,32,'#f87171','w'); self.text('PASSIVE · METERING',1880,1170,24,anchor='e'); cr.restore(); return False
+        self.rect(40,1120,1840,2,'#303943'); self.text('● REC '+str(f.get('Elapsed','')) if online and f.get('Recording')=='REC' else '',40,1170,32,'#f87171','w'); self.text('PASSIVE · METERING',1880,1170,24,anchor='e')
+        if online:
+            self.draw_now_playing(f.get('NowPlaying'))
+            self.draw_playback(f.get('Playback'))
+        cr.restore(); return False
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description='WING Satellite 0.12.3')

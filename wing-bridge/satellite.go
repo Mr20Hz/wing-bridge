@@ -27,8 +27,10 @@ type satFrame struct {
 	Mode, Selected, Recording, Elapsed string
 	Online                             bool
 	Channels                           []satChannel
-	RTA                                *satRTA `json:",omitempty"`
-	EQ                                 *satEQ  `json:",omitempty"`
+	RTA                                *satRTA          `json:",omitempty"`
+	EQ                                 *satEQ           `json:",omitempty"`
+	Playback                           *playbackOverlay `json:",omitempty"`
+	NowPlaying                         *playbackStatus  `json:",omitempty"`
 }
 type satellite struct{ latest atomic.Pointer[satFrame] }
 

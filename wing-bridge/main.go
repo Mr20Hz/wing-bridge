@@ -77,10 +77,20 @@ func decode(b []byte) (string, Value) {
 	p, b := str(b)
 	t, b := str(b)
 	v := Value{At: time.Now()}
+	// WING-LIVE may encode a catalog as several OSC strings.
+	var list []string
+	isSessionList := strings.HasPrefix(p, "/cards/wlive/") &&
+		(strings.HasSuffix(p, "/$stat/sessionlist") || strings.HasSuffix(p, "/$stat/snamelist"))
 	for _, c := range strings.TrimPrefix(t, ",") {
 		switch c {
 		case 's':
 			v.Text, b = str(b)
+			if isSessionList {
+				if b == nil {
+					return "", Value{}
+				}
+				list = append(list, v.Text)
+			}
 		case 'f', 'i':
 			if len(b) < 4 {
 				return "", Value{}
@@ -99,6 +109,9 @@ func decode(b []byte) (string, Value) {
 		default:
 			return "", Value{}
 		}
+	}
+	if len(list) > 1 {
+		v.Text = strings.Join(list, "\n")
 	}
 	return p, v
 }
@@ -521,6 +534,18 @@ func main() {
 			conn.Write(packet(p, nil, false))
 		}
 	}
+	player := playback{
+		base: recBase, cache: cache, query: query, readOnly: c.ReadOnly,
+		want: -1, opening: -1,
+		send: func(data []byte) bool {
+			n, err := conn.Write(data)
+			if err != nil || n != len(data) {
+				log.Printf("Playback OSC: wrote %d/%d: %v", n, len(data), err)
+				return false
+			}
+			return true
+		},
+	}
 	for i := range previousTargets {
 		previousTargets[i] = fader(i).Path
 	}
@@ -601,7 +626,9 @@ func main() {
 					}
 				}
 			}
-			if time.Since(lastRecTimePoll) >= 250*time.Millisecond && textFresh(cache[recBase+"/$stat/state"], time.Now()) && cache[recBase+"/$stat/state"].Text == "REC" {
+			player.tick(now)
+			recState := player.state(now)
+			if now.Sub(lastRecTimePoll) >= 250*time.Millisecond && (recState == "REC" || recState == "PLAY") {
 				query(recBase + "/$stat/etime")
 				lastRecTimePoll = time.Now()
 			}
@@ -651,6 +678,9 @@ func main() {
 				paths[16] = "/main/1"
 				f := satSnapshot(meter, cache, paths, layer, bank, selectedSlot(), mode, recBase, lastReply)
 				f.Selected = selected()
+				now := time.Now()
+				f.Playback = player.snapshot(now)
+				f.NowPlaying = player.nowPlaying(now)
 				if f.Online && isEQ(mode) {
 					f.EQ = snapshotEQ(cache, f.Selected, time.Now(), lastReply)
 				}
@@ -829,7 +859,16 @@ func main() {
 						recVel = 127
 					}
 					m.send("ledrec", 0x90, 0x5f, recVel)
-					digits := recordingDigits(state, cache[recBase+"/$stat/etime"], time.Now())
+					now := time.Now()
+					playVel := byte(0)
+					if player.state(now) == "PLAY" {
+						playVel = 127
+					}
+					m.send("ledplay", 0x90, transportPlay, playVel)
+					digits := player.display(now)
+					if recVel != 0 {
+						copy(digits[:], recordingDigits(state, cache[recBase+"/$stat/etime"], now))
+					}
 					for j := 0; j < 10; j++ {
 						m.send(fmt.Sprint("time", j), 0xb0, byte(0x40+j), digits[9-j])
 					}
@@ -908,6 +947,10 @@ func main() {
 					}
 				}
 				write(p.Path, v, false)
+				continue
+			}
+			if s == 0xb0 && a == transportWheel && ev.m.offset == 8 {
+				player.jog(z, time.Now())
 				continue
 			}
 			if s == 0xb0 && a >= 16 && a < 24 {
@@ -1069,12 +1112,35 @@ func main() {
 				}
 			default:
 				switch a {
-				case 0x5d, 0x5f:
+				case transportPrevious, transportNext:
+					if ev.m.offset == 8 && time.Since(lastRec) >= time.Second {
+						delta := -1
+						if a == transportNext {
+							delta = 1
+						}
+						player.browse(delta, time.Now())
+					}
+					continue
+				case transportPlay:
+					if ev.m.offset == 8 && time.Since(lastRec) >= time.Second {
+						player.play(time.Now())
+					}
+					continue
+				case transportStop, transportRecord:
+					if ev.m.offset == 8 && a == transportStop && player.stop(time.Now()) {
+						lastRec = time.Now()
+						continue
+					}
+					if a == transportRecord && time.Since(player.playedAt) < time.Second {
+						continue
+					}
 					if ev.m.offset != 8 || time.Since(lastRec) < time.Second {
 						continue
 					}
 					action := recorderAction(a, cache[recBase+"/$stat/state"], cache[recBase+"/$stat/sdstate"], cache["/cards/$type"], time.Now(), c.ReadOnly)
 					if action != "" {
+						player.cancel()
+						player.overlay = time.Time{}
 						lastRec = time.Now()
 						if _, err := conn.Write(stringPacket(recBase+"/$ctl/control", action)); err != nil {
 							log.Printf("Recorder: %v", err)
