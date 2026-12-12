@@ -1,0 +1,95 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Test and package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: wing-bridge/go.mod
+          cache-dependency-path: wing-bridge/go.mod
+      - name: Test and vet Bridge
+        working-directory: wing-bridge
+        run: |
+          go test ./...
+          go vet ./...
+      - name: Check Satellite syntax
+        run: python3 -m py_compile wing-satellite/wing-satellite.py
+      - name: Package Bridge and Satellite
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+        run: |
+          staging=$(mktemp -d)
+          mkdir -p dist "$staging/wing-bridge" "$staging/wing-satellite"
+          label=$GITHUB_REF_NAME
+          if [[ "$GITHUB_REF_TYPE" != tag ]]; then
+            label="${GITHUB_SHA:0:12}"
+          fi
+
+          git ls-files -z -- wing-bridge wing-satellite \
+            ':!wing-bridge/wing-bridge-arm64' ':!wing-bridge/wing-bridge-armv7' |
+            tar --null -T - -cf - | tar -xf - -C "$staging"
+          (
+            cd wing-bridge
+            GOARCH=arm64 go build -trimpath -o "$staging/wing-bridge/wing-bridge-arm64" .
+            GOARCH=arm GOARM=7 go build -trimpath -o "$staging/wing-bridge/wing-bridge-armv7" .
+          )
+
+          (
+            cd "$staging"
+            zip -q -r "$GITHUB_WORKSPACE/dist/wing-bridge-$label.zip" wing-bridge
+            zip -q -r "$GITHUB_WORKSPACE/dist/wing-satellite-$label.zip" wing-satellite
+          )
+          cd dist
+          sha256sum ./*.zip > SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        with:
+          name: wing-packages
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: wing-packages
+          path: dist
+      - name: Publish verified archives
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum --check SHA256SUMS
+          options=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            options+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            "${options[@]}" ./*.zip SHA256SUMS
