@@ -1,0 +1,269 @@
+{
+  "Wing": "192.168.178.100:2223",
+  "Extender": "/dev/snd/midiC1D0",
+  "XTouch": "/dev/snd/midiC2D0",
+  "ReadOnly": true,
+  "Layers": [
+    [
+      "/ch/1",
+      "/ch/2",
+      "/ch/3",
+      "/ch/4",
+      "/ch/5",
+      "/ch/6",
+      "/ch/7",
+      "/ch/8",
+      "/ch/9",
+      "/ch/10",
+      "/ch/11",
+      "/ch/12",
+      "/ch/13",
+      "/ch/14",
+      "/ch/15",
+      "/ch/16"
+    ],
+    [
+      "/ch/17",
+      "/ch/18",
+      "/ch/19",
+      "/ch/20",
+      "/ch/21",
+      "/ch/22",
+      "/ch/23",
+      "/ch/24",
+      "/ch/25",
+      "/ch/26",
+      "/ch/27",
+      "/ch/28",
+      "/ch/29",
+      "/ch/30",
+      "/ch/31",
+      "/ch/32"
+    ],
+    [
+      "/ch/33",
+      "/ch/34",
+      "/ch/35",
+      "/ch/36",
+      "/ch/37",
+      "/ch/38",
+      "/ch/39",
+      "/ch/40",
+      "/aux/1",
+      "/aux/2",
+      "/aux/3",
+      "/aux/4",
+      "/aux/5",
+      "/aux/6",
+      "/aux/7",
+      "/aux/8"
+    ],
+    [
+      "/bus/1",
+      "/bus/2",
+      "/bus/3",
+      "/bus/4",
+      "/bus/5",
+      "/bus/6",
+      "/bus/7",
+      "/bus/8",
+      "/bus/9",
+      "/bus/10",
+      "/bus/11",
+      "/bus/12",
+      "/bus/13",
+      "/bus/14",
+      "/bus/15",
+      "/bus/16"
+    ],
+    [
+      "/dca/1",
+      "/dca/2",
+      "/dca/3",
+      "/dca/4",
+      "/dca/5",
+      "/dca/6",
+      "/dca/7",
+      "/dca/8",
+      "/dca/9",
+      "/dca/10",
+      "/dca/11",
+      "/dca/12",
+      "/dca/13",
+      "/dca/14",
+      "/dca/15",
+      "/dca/16"
+    ],
+    [
+      "/main/1",
+      "/main/2",
+      "/main/3",
+      "/main/4",
+      "/mtx/1",
+      "/mtx/2",
+      "/mtx/3",
+      "/mtx/4",
+      "/mtx/5",
+      "/mtx/6",
+      "/mtx/7",
+      "/mtx/8"
+    ],
+    [
+      "/ch/1"
+    ],
+    [
+      "/ch/2"
+    ]
+  ],
+  "Modes": {
+    "eq": [
+      {
+        "Path": "/eq/1f",
+        "Min": 20,
+        "Max": 20000,
+        "Step": 50
+      },
+      {
+        "Path": "/eq/1g",
+        "Min": -15,
+        "Max": 15,
+        "Step": 0.5
+      },
+      {
+        "Path": "/eq/1q",
+        "Min": 0.3,
+        "Max": 10,
+        "Step": 0.1
+      },
+      {
+        "Path": "/eq/2f",
+        "Min": 20,
+        "Max": 20000,
+        "Step": 50
+      },
+      {
+        "Path": "/eq/2g",
+        "Min": -15,
+        "Max": 15,
+        "Step": 0.5
+      },
+      {
+        "Path": "/eq/2q",
+        "Min": 0.3,
+        "Max": 10,
+        "Step": 0.1
+      },
+      {
+        "Path": "/eq/3f",
+        "Min": 20,
+        "Max": 20000,
+        "Step": 50
+      },
+      {
+        "Path": "/eq/3g",
+        "Min": -15,
+        "Max": 15,
+        "Step": 0.5
+      },
+      {
+        "Path": "/eq/3q",
+        "Min": 0.3,
+        "Max": 10,
+        "Step": 0.1
+      },
+      {
+        "Path": "/eq/4f",
+        "Min": 20,
+        "Max": 20000,
+        "Step": 50
+      },
+      {
+        "Path": "/eq/4g",
+        "Min": -15,
+        "Max": 15,
+        "Step": 0.5
+      },
+      {
+        "Path": "/eq/4q",
+        "Min": 0.3,
+        "Max": 10,
+        "Step": 0.1
+      }
+    ],
+    "eq2": [
+      {
+        "Path": "/eq/5f",
+        "Min": 20,
+        "Max": 20000,
+        "Step": 50
+      },
+      {
+        "Path": "/eq/5g",
+        "Min": -15,
+        "Max": 15,
+        "Step": 0.5
+      },
+      {
+        "Path": "/eq/5q",
+        "Min": 0.3,
+        "Max": 10,
+        "Step": 0.1
+      },
+      {
+        "Path": "/eq/6f",
+        "Min": 20,
+        "Max": 20000,
+        "Step": 50
+      },
+      {
+        "Path": "/eq/6g",
+        "Min": -15,
+        "Max": 15,
+        "Step": 0.5
+      },
+      {
+        "Path": "/eq/6q",
+        "Min": 0.3,
+        "Max": 10,
+        "Step": 0.1
+      }
+    ],
+    "dyn": [
+      {
+        "Path": "/dyn/thr",
+        "Min": -60,
+        "Max": 0,
+        "Step": 1
+      },
+      {
+        "Path": "/dyn/ratio",
+        "Min": 1,
+        "Max": 20,
+        "Step": 0.1
+      },
+      {
+        "Path": "/dyn/att",
+        "Min": 0,
+        "Max": 200,
+        "Step": 1
+      },
+      {
+        "Path": "/dyn/rel",
+        "Min": 5,
+        "Max": 4000,
+        "Step": 10
+      },
+      {
+        "Path": "/dyn/gain",
+        "Min": -12,
+        "Max": 24,
+        "Step": 0.5
+      }
+    ],
+    "gain": [],
+    "insert": []
+  },
+  "DisableExtenderTouchFallback": false,
+  "RecordingSDCard": 1,
+  "RTAExternalSource": false
+}
