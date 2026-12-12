@@ -25,23 +25,28 @@ type playbackStatus struct {
 	Name, Elapsed, Duration string
 }
 
+const globalInputPath = "/io/altsw"
+
 type playback struct {
-	base        string
-	cache       map[string]Value
-	query       func(string)
-	send        func([]byte) bool
-	readOnly    bool
-	polled      time.Time
-	catalog     time.Time
-	overlay     time.Time
-	browseDelta int
-	want        int
-	opening     int
-	openedAt    time.Time
-	playQueued  bool
-	playedAt    time.Time
-	wheelDelta  int
-	seekAt      time.Time
+	base           string
+	cache          map[string]Value
+	query          func(string)
+	send           func([]byte) bool
+	readOnly       bool
+	polled         time.Time
+	catalog        time.Time
+	overlay        time.Time
+	browseDelta    int
+	want           int
+	opening        int
+	openedAt       time.Time
+	playQueued     bool
+	playedAt       time.Time
+	altRequestedAt time.Time
+	playConfirmed  bool
+	mainRetryAt    time.Time
+	wheelDelta     int
+	seekAt         time.Time
 }
 
 func (p *playback) status(key string) Value { return p.cache[p.base+"/$stat/"+key] }
@@ -82,8 +87,60 @@ func (p *playback) command(action string) bool {
 	return p.send(stringPacket(p.base+"/$ctl/control", action))
 }
 
+func (p *playback) setGlobalInput(alt bool) bool {
+	value := float64(0)
+	if alt {
+		value = 1
+	}
+	return p.send(packet(globalInputPath, &value, true))
+}
+
+func (p *playback) restoreMain(now time.Time) {
+	if p.setGlobalInput(false) {
+		p.altRequestedAt, p.playedAt, p.mainRetryAt = time.Time{}, time.Time{}, time.Time{}
+		p.playConfirmed = false
+	} else {
+		p.mainRetryAt = now.Add(250 * time.Millisecond)
+	}
+}
+
+func (p *playback) syncPlaybackInput(state string, now time.Time) {
+	if !p.mainRetryAt.IsZero() {
+		if !now.Before(p.mainRetryAt) && state != "" {
+			p.restoreMain(now)
+		}
+		return
+	}
+	if p.altRequestedAt.IsZero() {
+		return
+	}
+	if !p.playedAt.IsZero() {
+		if state == "PLAY" && p.status("state").At.After(p.playedAt) {
+			p.playConfirmed = true
+		} else if (p.playConfirmed && (state == "STOP" || state == "REC")) ||
+			(!p.playConfirmed && state != "" && now.Sub(p.playedAt) >= 2*time.Second) {
+			p.restoreMain(now)
+		}
+		return
+	}
+	if !p.ready(now) || (state != "STOP" && state != "PPAUSE") ||
+		now.Sub(p.altRequestedAt) >= time.Second {
+		p.restoreMain(now)
+		return
+	}
+	input := p.cache[globalInputPath]
+	if freshNumeric(input, now, now) && input.N == 1 && input.At.After(p.altRequestedAt) {
+		if p.command("PLAY") {
+			p.playedAt = now
+			p.overlay = time.Time{}
+		} else {
+			p.restoreMain(now)
+		}
+	}
+}
+
 func (p *playback) play(now time.Time) {
-	if p.ready(now) && !p.readOnly && (p.state(now) == "STOP" || p.state(now) == "PPAUSE") {
+	if p.altRequestedAt.IsZero() && p.mainRetryAt.IsZero() && p.ready(now) && !p.readOnly && (p.state(now) == "STOP" || p.state(now) == "PPAUSE") {
 		p.playQueued = true
 		p.overlay = now.Add(5 * time.Second)
 	}
@@ -93,14 +150,15 @@ func (p *playback) stop(now time.Time) bool {
 	p.cancel()
 	p.overlay = time.Time{}
 	state := p.state(now)
-	if p.readOnly || (state != "PLAY" && state != "PPAUSE" &&
-		!(state == "STOP" && !p.playedAt.IsZero() && now.Sub(p.playedAt) < time.Second)) {
+	if p.readOnly || (state != "PLAY" && state != "PPAUSE" && p.altRequestedAt.IsZero()) {
 		return false
 	}
 	card := p.cache["/cards/$type"]
 	if textFresh(card, now) && card.Text == "WLIVE" {
-		p.command("STOP")
-		p.playedAt = time.Time{}
+		if state == "PLAY" || state == "PPAUSE" || (state == "STOP" && !p.playedAt.IsZero()) {
+			p.command("STOP")
+		}
+		p.restoreMain(now)
 	}
 	return true
 }
@@ -118,6 +176,7 @@ func (p *playback) jog(value int, now time.Time) {
 
 func (p *playback) tick(now time.Time) {
 	state := p.state(now)
+	p.syncPlaybackInput(state, now)
 	if !p.ready(now) || state == "" || state == "REC" {
 		p.cancel()
 		if !p.catalog.IsZero() {
@@ -194,7 +253,7 @@ func (p *playback) selectSession(state string, now time.Time) {
 		}
 		p.browseDelta = 0
 	}
-	if p.readOnly || p.opening >= 0 || now.Sub(p.playedAt) < time.Second {
+	if p.readOnly || p.opening >= 0 || !p.altRequestedAt.IsZero() {
 		return
 	}
 	if p.want >= 0 && p.want != current && state == "STOP" {
@@ -209,9 +268,9 @@ func (p *playback) selectSession(state string, now time.Time) {
 	}
 	if p.playQueued && current >= 0 && (p.want < 0 || p.want == current) {
 		p.playQueued = false
-		if p.command("PLAY") {
-			p.playedAt = now
-			p.overlay = time.Time{}
+		if p.setGlobalInput(true) {
+			p.altRequestedAt = now
+			p.query(globalInputPath)
 		}
 	}
 }

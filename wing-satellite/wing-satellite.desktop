@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=WING Satellite
+Exec=/usr/local/bin/wing-satellite --fullscreen
+TryExec=/usr/local/bin/wing-satellite
+Terminal=false

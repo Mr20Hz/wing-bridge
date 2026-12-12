@@ -85,17 +85,14 @@ func TestTrimMode(t *testing.T) {
 	}
 }
 
-func TestIEMShortcutsOnlyUseExtenderRecordButtons(t *testing.T) {
+func TestIEMShortcutsUseFirstFourButtonsBelowFunctionRow(t *testing.T) {
+	wantBuses := map[int]int{0x46: 1, 0x47: 2, 0x4a: 3, 0x4b: 4}
 	for note := 0; note < 128; note++ {
-		want := 0
-		if note < 4 {
-			want = note + 1
+		if got, want := iemShortcut(8, note), wantBuses[note]; got != want {
+			t.Errorf("X-Touch note %02x: bus %d, want %d", note, got, want)
 		}
-		if got := iemShortcut(0, note); got != want {
-			t.Errorf("Extender note %d: bus %d, want %d", note, got, want)
-		}
-		if got := iemShortcut(8, note); got != 0 {
-			t.Errorf("X-Touch note %d unexpectedly selects bus %d", note, got)
+		if got := iemShortcut(0, note); got != 0 {
+			t.Errorf("Extender note %02x unexpectedly selects bus %d", note, got)
 		}
 	}
 }

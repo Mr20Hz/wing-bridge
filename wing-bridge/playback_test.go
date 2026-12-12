@@ -57,11 +57,17 @@ func TestPlaybackWaitsForSelectedSession(t *testing.T) {
 	}
 	p.cache[p.base+"/$stat/sessionpos"] = Value{Numeric: true, N: 2, At: now.Add(3 * time.Millisecond)}
 	p.tick(now.Add(3 * time.Millisecond))
-	if len(*writes) != 3 || (*writes)[2] != (playbackWrite{p.base + "/$ctl/control", "PLAY", 0}) {
+	if len(*writes) != 3 || (*writes)[2] != (playbackWrite{globalInputPath, "", 1}) {
+		t.Fatalf("ALT must precede playback: %v", *writes)
+	}
+	p.cache[globalInputPath] = Value{Numeric: true, N: 1, At: now.Add(4 * time.Millisecond)}
+	p.tick(now.Add(4 * time.Millisecond))
+	if len(*writes) != 4 || (*writes)[3] != (playbackWrite{p.base + "/$ctl/control", "PLAY", 0}) {
 		t.Fatalf("play request: %v", *writes)
 	}
-	if !p.stop(now.Add(4*time.Millisecond)) || len(*writes) != 4 || (*writes)[3].text != "STOP" {
-		t.Fatalf("immediate stop: %v", *writes)
+	if !p.stop(now.Add(5*time.Millisecond)) || len(*writes) != 6 ||
+		(*writes)[4].text != "STOP" || (*writes)[5] != (playbackWrite{globalInputPath, "", 0}) {
+		t.Fatalf("stop and restore MAIN: %v", *writes)
 	}
 }
 
@@ -153,5 +159,40 @@ func TestNowPlayingUsesActiveSessionAndFreshTimes(t *testing.T) {
 	p.cache[p.base+"/$stat/state"] = Value{Text: "STOP", At: now}
 	if got := p.nowPlaying(now); got != nil {
 		t.Fatalf("playback has stopped: %+v", got)
+	}
+}
+
+func TestPlaybackRestoresMainWithoutAltAcknowledgement(t *testing.T) {
+	now := time.Now()
+	p, writes := playbackTestPlayer(now, "STOP")
+	p.catalog = now.Add(time.Second)
+	p.play(now)
+	p.tick(now)
+	p.tick(now.Add(time.Second))
+	want := []playbackWrite{{globalInputPath, "", 1}, {globalInputPath, "", 0}}
+	if !reflect.DeepEqual(*writes, want) {
+		t.Fatalf("unconfirmed ALT: got %v, want %v", *writes, want)
+	}
+}
+
+func TestPlaybackRestoresMainAtEnd(t *testing.T) {
+	now := time.Now()
+	p, writes := playbackTestPlayer(now, "STOP")
+	p.catalog = now
+	p.play(now)
+	p.tick(now)
+	p.cache[globalInputPath] = Value{Numeric: true, N: 1, At: now.Add(time.Millisecond)}
+	p.tick(now.Add(time.Millisecond))
+	p.cache[p.base+"/$stat/state"] = Value{Text: "PLAY", At: now.Add(2 * time.Millisecond)}
+	p.tick(now.Add(2 * time.Millisecond))
+	p.cache[p.base+"/$stat/state"] = Value{Text: "STOP", At: now.Add(3 * time.Millisecond)}
+	p.tick(now.Add(3 * time.Millisecond))
+	want := []playbackWrite{
+		{globalInputPath, "", 1},
+		{p.base + "/$ctl/control", "PLAY", 0},
+		{globalInputPath, "", 0},
+	}
+	if !reflect.DeepEqual(*writes, want) {
+		t.Fatalf("natural end: got %v, want %v", *writes, want)
 	}
 }

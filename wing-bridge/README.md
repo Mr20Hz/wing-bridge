@@ -102,9 +102,32 @@ curve is a model of the settings and does not display live gain reduction.
 
 ## IEM bus shortcuts
 
-On the Extender, the strip REC buttons 1–4 open Sends on Faders for buses 1–4.
-The lit REC button follows the active bus. The X-Touch FLIP button still exits
+On the X-Touch, the first four buttons directly beneath F1–F8 open Sends on
+Faders for buses 1–4. From left to right the buttons are SHIFT (Bard),
+OPTION (Freddy), READ/OFF (Tim), and WRITE (Hendrik).
+The lit shortcut follows the active bus. The X-Touch FLIP button still exits
 Sends on Faders, and the first X-Touch rotary still switches buses. The
 Satellite shows the number and WING name of the current target bus, including
 after rotary changes. The Satellite master meter follows that bus in Sends on
 Faders and returns to Main on exit.
+
+### Global inputs during playback
+
+PLAY switches the WING global input to ALT before starting playback. STOP
+returns it to MAIN. The Bridge also restores MAIN when it sees playback end
+or the start times out. This uses the WING's existing Global Input Select
+Enable channel mask. Set those channels' ALT sources to the matching
+WING-LIVE returns on the console. If WING-LIVE's own Auto Play setting is
+configured, use KEEP or ALT so it agrees with the Bridge.
+
+### Satellite autostart on Raspberry Pi OS Desktop
+
+After installing the Satellite, run these commands as the desktop user:
+
+```sh
+mkdir -p ~/.config/autostart
+install -m 644 wing-satellite/wing-satellite.desktop ~/.config/autostart/
+```
+
+The Satellite starts fullscreen when that user's graphical session starts.
+For startup without a manual login, enable Desktop Autologin on the Pi.

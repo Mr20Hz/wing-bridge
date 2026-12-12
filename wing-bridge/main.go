@@ -858,16 +858,14 @@ func main() {
 				}
 				m.lcdRows(rows)
 				m.send("colors", append(colors, 0xf7)...)
-				if m.offset == 0 {
-					for note := 0; note < iemBusCount; note++ {
+				if m.offset == 8 {
+					for i, note := range iemShortcutNotes {
 						vel := byte(0)
-						if mode == "send" && bus == note+1 {
+						if mode == "send" && bus == i+1 {
 							vel = 127
 						}
-						m.send(fmt.Sprintf("iem%d", note), 0x90, byte(note), vel)
+						m.send(fmt.Sprintf("iem%d", i), 0x90, note, vel)
 					}
-				}
-				if m.offset == 8 {
 					vel := byte(0)
 					if mode == "send" {
 						vel = 127
@@ -1164,7 +1162,7 @@ func main() {
 						lastRec = time.Now()
 						continue
 					}
-					if a == transportRecord && time.Since(player.playedAt) < time.Second {
+					if a == transportRecord && !player.altRequestedAt.IsZero() {
 						continue
 					}
 					if ev.m.offset != 8 || time.Since(lastRec) < time.Second {
