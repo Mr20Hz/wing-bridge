@@ -150,6 +150,70 @@ class View:
             if isinstance(db,(int,float)) and math.isfinite(db) and db>-90: self.rect(xx,1050,92*scale(db),70,'#00df60')
             self.text(str(a.get('Name') or '—')[:7],xx+46,1085,18)
         self.text('EQ · MODELLIERTER FREQUENZGANG',1880,1170,22,anchor='e')
+    def draw_comp(self, frame):
+        comp = frame.get('Comp') or {}
+        channel = comp.get('Channel') or '—'
+        self.text(f'COMPRESSOR · {channel}', 960, 137, 36)
+        if not comp.get('Model') or comp['Model'] != 'COMP':
+            message = (f"Unsupported model: {comp['Model']}" if comp.get('Model')
+                       else 'Waiting for compressor data' if frame.get('Selected') else 'Select a channel')
+            self.text(message, 960, 550, 32, '#ffb800')
+            return
+
+        x, y, w, h = 145, 245, 980, 740
+        low, high = comp['Min'], comp['Max']
+
+        def fx(db):
+            return x + w * (db - low) / (high - low)
+
+        def fy(db):
+            return y + h * (high - db) / (high - low)
+
+        self.rect(x, y, w, h, '#171e27')
+        for db in range(low, high + 1, 12):
+            xx, yy = fx(db), fy(db)
+            self.rect(xx, y, 1, h, '#35414e')
+            self.rect(x, yy, w, 1, '#35414e')
+            self.text(str(db), xx, y + h + 24, 21)
+            self.text(str(db), x - 16, yy, 21, anchor='e')
+        self.text('INPUT (dB)', x + w / 2, 1055, 24)
+        self.text('OUTPUT (dB)', x, 205, 24, anchor='w')
+
+        self.cr.save()
+        self.cr.rectangle(x, y, w, h)
+        self.cr.clip()
+        self.color('#637080')
+        self.cr.set_line_width(2)
+        self.cr.set_dash([10, 8])
+        self.cr.move_to(fx(low), fy(low))
+        self.cr.line_to(fx(high), fy(high))
+        self.cr.stroke()
+        if comp.get('Ready') and comp.get('Enabled'):
+            xx = fx(comp['Threshold'])
+            self.color('#ffb800')
+            self.cr.move_to(xx, y)
+            self.cr.line_to(xx, y + h)
+            self.cr.stroke()
+        self.cr.set_dash([])
+        curve = comp.get('Curve') or []
+        if curve:
+            self.color('#00d9ff' if comp['Enabled'] else '#aeb8c5')
+            self.cr.set_line_width(4)
+            self.cr.move_to(fx(low), fy(curve[0]))
+            for i, output in enumerate(curve[1:], 1):
+                self.cr.line_to(fx(low + i), fy(output))
+            self.cr.stroke()
+        self.cr.restore()
+
+        status = ('ACTIVE' if comp['Enabled'] else 'BYPASS') if comp['Ready'] else 'WAITING FOR DATA'
+        self.text(status, 1220, 205, 24, '#4ade80' if comp['Ready'] and comp['Enabled'] else '#ffb800', 'w')
+        for i, setting in enumerate(comp.get('Settings') or []):
+            yy = 245 + i * 74
+            self.rect(1190, yy, 600, 66, '#171e27')
+            self.text(setting['Label'], 1220, yy + 33, 27, anchor='w')
+            self.text(setting['Value'], 1758, yy + 33, 30, anchor='e')
+        self.text('MODELLED TRANSFER CURVE', 1880, 1170, 22, anchor='e')
+
     def draw_playback(self, overlay):
         if not overlay:
             return
@@ -190,9 +254,22 @@ class View:
         self.cr=cr; cr.save(); cr.scale(widget.get_allocated_width()/1920,widget.get_allocated_height()/1200)
         self.rect(0,0,1920,1200,'#101318')
         f,t=latest; f=f or {}; now=time.monotonic(); online=bool(f.get('Online') and now-t<1); channels=f.get('Channels') or []
-        self.text('WING SATELLITE',40,50,32,anchor='w'); self.text('● CONNECTED' if online else '● OFFLINE',960,50,26,'#4ade80' if online else '#f87171'); self.text(f"F{f.get('Layer','–')} · {str(f.get('Mode','WAITING')).upper()}",1880,50,28,anchor='e'); self.rect(40,85,1840,2,'#303943')
-        if str(f.get('Mode','')).startswith('eq') and online:
-            self.draw_eq(f,channels)
+        self.text('WING SATELLITE', 40, 50, 32, anchor='w')
+        self.text('● CONNECTED' if online else '● OFFLINE', 960, 50, 26, '#4ade80' if online else '#f87171')
+        mode_label = str(f.get('Mode', 'WAITING')).upper()
+        send_bus = f.get('SendBus') if online else None
+        if send_bus:
+            mode_label = f"BUS {send_bus['Number']}"
+            if send_bus.get('Name'):
+                mode_label += f" · {send_bus['Name']}"
+        self.text(f"F{f.get('Layer', '–')} · {mode_label}", 1880, 50, 28, anchor='e')
+        self.rect(40, 85, 1840, 2, '#303943')
+        mode = f.get('Mode', '')
+        if online and (str(mode).startswith('eq') or mode in ('dyn', 'dyn2')):
+            if mode in ('dyn', 'dyn2'):
+                self.draw_comp(f)
+            else:
+                self.draw_eq(f,channels)
             self.draw_now_playing(f.get('NowPlaying'))
             self.draw_playback(f.get('Playback'))
             cr.restore(); return False

@@ -119,3 +119,13 @@ func gainLabel(p Param, v float64) string {
 	}
 	return fmt.Sprintf("%s%+05.1f", prefix, v)
 }
+
+const iemBusCount = 4
+
+// The first four strip REC buttons are unused on the Extender in MCU mode.
+func iemShortcut(offset, note int) int {
+	if offset != 0 || note < 0 || note >= iemBusCount {
+		return 0
+	}
+	return note + 1
+}

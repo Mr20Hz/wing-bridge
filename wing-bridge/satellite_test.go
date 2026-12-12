@@ -18,3 +18,17 @@ func TestSatelliteSnapshot(t *testing.T) {
 		t.Fatal("stale data displayed")
 	}
 }
+
+func TestSatelliteReportsSelectedSendBus(t *testing.T) {
+	now := time.Now()
+	cache := map[string]Value{
+		"/bus/1/$name": {Text: "Drums", At: now},
+		"/bus/2/$name": {Text: "Old name", At: now.Add(-3 * time.Second)},
+		"/bus/2/name":  {Text: "  Guitar IEM  ", At: now},
+	}
+	for _, want := range []satSendBus{{1, "Drums"}, {2, "Guitar IEM"}, {5, ""}} {
+		if got := snapshotSendBus(want.Number, cache, now); *got != want {
+			t.Errorf("bus %d: got %+v, want %+v", want.Number, got, want)
+		}
+	}
+}

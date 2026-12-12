@@ -392,6 +392,16 @@ func main() {
 	var lastEQPress, lastDynPress time.Time
 	flip := false
 	previousMode := "pan"
+	enterSend := func() {
+		if mode == "send" {
+			return
+		}
+		previousMode = mode
+		mode = "send"
+		if layer > 2 {
+			layer, bank = 0, 0
+		}
+	}
 	var blocked [17]bool
 	var previousTargets [17]string
 	touch := [17]bool{}
@@ -645,6 +655,9 @@ func main() {
 			}
 			if isComp(mode) && selected() != "" {
 				paths = append(paths, selected()+"/dyn/mdl")
+				if sat != nil {
+					paths = append(paths, satCompPaths(mode, selected())...)
+				}
 			}
 			if mode == "send" {
 				paths = append(paths, fmt.Sprintf("/bus/%d/$name", bus), fmt.Sprintf("/bus/%d/name", bus))
@@ -681,6 +694,12 @@ func main() {
 				now := time.Now()
 				f.Playback = player.snapshot(now)
 				f.NowPlaying = player.nowPlaying(now)
+				if f.Online && isComp(mode) {
+					f.Comp = snapshotComp(cache, f.Selected, now, lastReply)
+				}
+				if f.Online && mode == "send" {
+					f.SendBus = snapshotSendBus(bus, cache, now)
+				}
 				if f.Online && isEQ(mode) {
 					f.EQ = snapshotEQ(cache, f.Selected, time.Now(), lastReply)
 				}
@@ -842,6 +861,15 @@ func main() {
 				}
 				m.lcdRows(rows)
 				m.send("colors", append(colors, 0xf7)...)
+				if m.offset == 0 {
+					for note := 0; note < iemBusCount; note++ {
+						vel := byte(0)
+						if mode == "send" && bus == note+1 {
+							vel = 127
+						}
+						m.send(fmt.Sprintf("iem%d", note), 0x90, byte(note), vel)
+					}
+				}
 				if m.offset == 8 {
 					vel := byte(0)
 					if mode == "send" {
@@ -1063,6 +1091,14 @@ func main() {
 			if !on {
 				continue
 			}
+			if target := iemShortcut(ev.m.offset, a); target != 0 {
+				if mode != "send" || bus != target {
+					bus = target
+					enterSend()
+					refresh()
+				}
+				continue
+			}
 			ch := channel(i)
 			switch {
 			case a >= 0x20 && a <= 0x27 && mode == "gain":
@@ -1157,14 +1193,7 @@ func main() {
 						trimMode = map[string]bool{}
 					}
 				case 0x29:
-					if mode != "send" {
-						previousMode = mode
-						mode = "send"
-						if layer > 2 {
-							layer = 0
-							bank = 0
-						}
-					}
+					enterSend()
 				case 0x2a:
 					mode = "pan"
 				case 0x2b:
@@ -1203,13 +1232,8 @@ func main() {
 						mode = previousMode
 						flip = false
 					} else {
-						previousMode = mode
-						mode = "send"
+						enterSend()
 						flip = true
-						if layer > 2 {
-							layer = 0
-							bank = 0
-						}
 					}
 				default:
 					continue

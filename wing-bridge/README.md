@@ -90,3 +90,19 @@ time / total duration. Turn the jog wheel for jumps of one second per step. Card
 writes are disabled in ReadOnly mode. Playback uses the WING's existing
 routing and WING-LIVE playback settings. Verify session selection, display and
 seeking on the console before using playback during a rehearsal.
+
+## Satellite compressor view
+
+The GTK Satellite and browser view show the selected input or AUX channel's
+standard COMP on both DYN pages. The static input/output curve uses the current
+threshold, ratio, makeup gain, mix and an estimated soft-knee width. Attack,
+release, hold and auto are displayed as settings. Bypass shows unity. The
+curve is a model of the settings and does not display live gain reduction.
+
+## IEM bus shortcuts
+
+On the Extender, the strip REC buttons 1–4 open Sends on Faders for buses 1–4.
+The lit REC button follows the active bus. The X-Touch FLIP button still exits
+Sends on Faders, and the first X-Touch rotary still switches buses. The
+Satellite shows the number and WING name of the current target bus, including
+after rotary changes.

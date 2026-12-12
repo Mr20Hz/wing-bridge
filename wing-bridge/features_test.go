@@ -84,3 +84,18 @@ func TestTrimMode(t *testing.T) {
 		t.Fatal(g)
 	}
 }
+
+func TestIEMShortcutsOnlyUseExtenderRecordButtons(t *testing.T) {
+	for note := 0; note < 128; note++ {
+		want := 0
+		if note < 4 {
+			want = note + 1
+		}
+		if got := iemShortcut(0, note); got != want {
+			t.Errorf("Extender note %d: bus %d, want %d", note, got, want)
+		}
+		if got := iemShortcut(8, note); got != 0 {
+			t.Errorf("X-Touch note %d unexpectedly selects bus %d", note, got)
+		}
+	}
+}
