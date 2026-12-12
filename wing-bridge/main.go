@@ -442,7 +442,7 @@ func main() {
 				paths[i] = channel(i)
 			}
 			if c.EnableSatellite {
-				paths = append(paths, "/main/1")
+				paths = append(paths, masterChannel(mode, bus))
 			}
 			meter.setLayer(addr.IP, paths, activeMeters)
 		}
@@ -507,10 +507,7 @@ func main() {
 	}
 	fader := func(i int) Param {
 		if i == 16 {
-			if mode == "send" {
-				return Param{fmt.Sprintf("/bus/%d/fdr", bus), -144, 10, 1}
-			}
-			return Param{"/main/1/fdr", -144, 10, 1}
+			return Param{masterChannel(mode, bus) + "/fdr", -144, 10, 1}
 		}
 		if mode == "send" {
 			return sendParam(i)
@@ -688,7 +685,7 @@ func main() {
 				for i := 0; i < 16; i++ {
 					paths[i] = channel(i)
 				}
-				paths[16] = "/main/1"
+				paths[16] = masterChannel(mode, bus)
 				f := satSnapshot(meter, cache, paths, layer, bank, selectedSlot(), mode, recBase, lastReply)
 				f.Selected = selected()
 				now := time.Now()

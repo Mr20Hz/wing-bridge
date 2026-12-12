@@ -291,7 +291,10 @@ class View:
             if db is not None and not quiet and self.peaks[i]>-72: self.rect(x+22,970-800*scale(self.peaks[i]),52,3,'#e5e7eb')
             self.text('—' if db is None else '−∞' if db<=-100 else f'{db:.1f}',x+48,1005)
             color=a.get('Color',7); self.rect(x+3,1020,90,39,COLORS[color] if isinstance(color,int) and 0<=color<8 else COLORS[7]); self.text(str(a.get('Name') or '—')[:7],x+48,1040,18,'#101216' if color in (2,3,6,7) else '#ffffff')
-            self.text('MAIN' if i==16 else str(i+1),x+48,1085,19)
+            strip_label = str(i + 1)
+            if i == 16:
+                strip_label = f"BUS {send_bus['Number']}" if send_bus else 'MAIN'
+            self.text(strip_label, x + 48, 1085, 19)
             if online and a.get('Mute'): self.text('M',x+12,180,19,'#f87171')
             if online and a.get('Solo'): self.text('S',x+76,180,19,'#fde047')
         self.rect(40,1120,1840,2,'#303943'); self.text('● REC '+str(f.get('Elapsed','')) if online and f.get('Recording')=='REC' else '',40,1170,32,'#f87171','w'); self.text('PASSIVE · METERING',1880,1170,24,anchor='e')

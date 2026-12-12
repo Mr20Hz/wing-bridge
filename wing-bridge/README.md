@@ -85,6 +85,7 @@ number if the WING does not return the names. The recording timer takes
 priority while recording.
 
 Press PLAY to start the selected session and STOP to end playback or recording.
+The X-Touch PLAY LED lights while the WING reports active playback.
 During playback, the Satellite displays the active session name and elapsed
 time / total duration. Turn the jog wheel for jumps of one second per step. Card
 writes are disabled in ReadOnly mode. Playback uses the WING's existing
@@ -105,4 +106,5 @@ On the Extender, the strip REC buttons 1–4 open Sends on Faders for buses 1–
 The lit REC button follows the active bus. The X-Touch FLIP button still exits
 Sends on Faders, and the first X-Touch rotary still switches buses. The
 Satellite shows the number and WING name of the current target bus, including
-after rotary changes.
+after rotary changes. The Satellite master meter follows that bus in Sends on
+Faders and returns to Main on exit.
