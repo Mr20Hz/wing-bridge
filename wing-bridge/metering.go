@@ -28,6 +28,13 @@ type meterGroup struct {
 // Keep each UDP datagram below typical Ethernet MTU.
 var meterGroups = []meterGroup{{0xa0, "ch", 40, 8}, {0xa1, "aux", 8, 8}, {0xa2, "bus", 16, 8}, {0xa3, "main", 4, 8}, {0xa4, "mtx", 8, 8}, {0xa5, "dca", 8, 4}}
 
+func masterChannel(mode string, bus int) string {
+	if mode == "send" {
+		return fmt.Sprintf("/bus/%d", bus)
+	}
+	return "/main/1"
+}
+
 func meterFrame(payload []byte) []byte {
 	b := []byte{0xdf, 0xd3}
 	for _, v := range payload {

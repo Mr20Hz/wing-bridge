@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -22,13 +23,35 @@ type satChannel struct {
 	DB                   *float64
 	Mute, Solo, Selected bool
 }
+type satSendBus struct {
+	Number int
+	Name   string
+}
+
+func snapshotSendBus(bus int, cache map[string]Value, now time.Time) *satSendBus {
+	target := &satSendBus{Number: bus}
+	path := fmt.Sprintf("/bus/%d", bus)
+	for _, key := range []string{"/$name", "/name"} {
+		value := cache[path+key]
+		if name := strings.TrimSpace(value.Text); name != "" && textFresh(value, now) {
+			target.Name = name
+			break
+		}
+	}
+	return target
+}
+
 type satFrame struct {
 	Layer, Bank                        int
 	Mode, Selected, Recording, Elapsed string
 	Online                             bool
 	Channels                           []satChannel
-	RTA                                *satRTA `json:",omitempty"`
-	EQ                                 *satEQ  `json:",omitempty"`
+	RTA                                *satRTA          `json:",omitempty"`
+	EQ                                 *satEQ           `json:",omitempty"`
+	Playback                           *playbackOverlay `json:",omitempty"`
+	NowPlaying                         *playbackStatus  `json:",omitempty"`
+	Comp                               *satComp         `json:",omitempty"`
+	SendBus                            *satSendBus      `json:",omitempty"`
 }
 type satellite struct{ latest atomic.Pointer[satFrame] }
 

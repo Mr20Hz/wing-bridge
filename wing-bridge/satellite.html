@@ -1,3 +1,119 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WING Satellite</title><style>html,body{margin:0;background:#101318;overflow:hidden;cursor:none}canvas{width:100vw;height:100vh;display:block}</style></head><body><canvas id="c"></canvas><script>
-const c=document.getElementById('c'),g=c.getContext('2d');let frame=null,last=0,peaks=[],paths=[],socket;function connect(){socket=new WebSocket('ws://127.0.0.1:8088/ws');socket.onmessage=e=>{try{frame=JSON.parse(e.data);last=performance.now()}catch{}};socket.onclose=()=>{last=0;setTimeout(connect,1000)};socket.onerror=()=>socket.close()}connect();function text(t,x,y,size=24,color='#dce4ec',align='left'){g.fillStyle=color;g.font=`${size}px sans-serif`;g.textAlign=align;g.fillText(t,x,y)}function rect(x,y,w,h,color){g.fillStyle=color;g.fillRect(x,y,w,h)}const colors=['#30343b','#b83c45','#27835a','#ad8727','#386ca8','#9c4b98','#278c9b','#65717f'];const scale=d=>Math.max(0,Math.min(1,(d+72)/72));let prev=0;function draw(t){requestAnimationFrame(draw);if(t-prev<32)return;prev=t;const w=innerWidth,h=innerHeight;if(c.width!==w||c.height!==h){c.width=w;c.height=h}g.setTransform(w/1920,0,0,h/1200,0,0);rect(0,0,1920,1200,'#101318');let online=frame&&frame.Online&&t-last<1000; text('WING SATELLITE',40,55,32);text(online?'● CONNECTED':'● OFFLINE',960,55,26,online?'#4ade80':'#f87171','center');text(frame?`F${frame.Layer} · ${frame.Mode.toUpperCase()}`:'WAITING',1880,55,28,'#aeb8c5','right');rect(40,85,1840,2,'#303943');text('EXTENDER',485,125,24,'#aeb8c5','center');text('X-TOUCH',1320,125,24,'#aeb8c5','center');const top=170,bottom=970,H=bottom-top;for(let d of [0,-6,-12,-18,-24,-36,-48,-60,-72])text(d,65,bottom-H*scale(d)+8,20,'#aeb8c5','right');for(let i=0;i<17;i++){let a=frame?.Channels?.[i],x=80+i*104+(i>=8?12:0)+(i===16?10:0),db=online&&a?.DB!=null?a.DB:null;rect(x,150,96,945,a?.Selected?'#25445a':'#1a212a');if(paths[i]!==a?.Path||db===null){peaks[i]=-72;paths[i]=a?.Path}if(db!==null)peaks[i]=Math.max(db,(peaks[i]??-72)-.4);for(let j=0;j<48;j++){let d=-72+j*1.5;rect(x+25,bottom-(j+1)*H/48,46,H/48-3,db!==null&&db>=d?(d>=-3?'#ef4444':d>=-18?'#eab308':'#32c477'):'#29333e')}if(db!==null)rect(x+22,bottom-H*scale(peaks[i]),52,3,'#e5e7eb');text(db===null?'—':db<=-100?'−∞':db.toFixed(1),x+48,1005,24,'#dce4ec','center');rect(x+3,1020,90,39,colors[a?.Color??0]||colors[7]);g.save();g.beginPath();g.rect(x+3,1020,90,39);g.clip();text(a?.Name||'—',x+48,1047,19,'#fff','center');g.restore();text(i===16?'MAIN':String(i+1),x+48,1085,19,'#aeb8c5','center');if(online&&a?.Mute)text('M',x+12,180,19,'#f87171');if(online&&a?.Solo)text('S',x+76,180,19,'#fde047');}rect(40,1120,1840,2,'#303943');text(online&&frame.Recording==='REC'?'● REC '+frame.Elapsed:'',40,1170,32,'#f87171');text('PASSIVE · METERING',1880,1170,24,'#aeb8c5','right')}requestAnimationFrame(draw);
+const c=document.getElementById('c'),g=c.getContext('2d');let frame=null,last=0,peaks=[],paths=[],socket;function connect(){socket=new WebSocket('ws://127.0.0.1:8088/ws');socket.onmessage=e=>{try{frame=JSON.parse(e.data);last=performance.now()}catch{}};socket.onclose=()=>{last=0;setTimeout(connect,1000)};socket.onerror=()=>socket.close()}connect();function text(t,x,y,size=24,color='#dce4ec',align='left'){g.fillStyle=color;g.font=`${size}px sans-serif`;g.textAlign=align;g.fillText(t,x,y)}function rect(x,y,w,h,color){g.fillStyle=color;g.fillRect(x,y,w,h)}const colors=['#30343b','#b83c45','#27835a','#ad8727','#386ca8','#9c4b98','#278c9b','#65717f'];const scale=d=>Math.max(0,Math.min(1,(d+72)/72));let prev=0;function drawComp(frame) {
+  const comp = frame.Comp || {};
+  text(`COMPRESSOR · ${comp.Channel || '—'}`, 960, 150, 36, '#dce4ec', 'center');
+  if (comp.Model !== 'COMP') {
+    const message = comp.Model ? `Unsupported model: ${comp.Model}`
+      : frame.Selected ? 'Waiting for compressor data' : 'Select a channel';
+    text(message, 960, 550, 32, '#ffb800', 'center');
+    return;
+  }
+
+  const x = 145, y = 245, w = 980, h = 740, low = comp.Min, high = comp.Max;
+  const fx = db => x + w * (db - low) / (high - low);
+  const fy = db => y + h * (high - db) / (high - low);
+  rect(x, y, w, h, '#171e27');
+  for (let db = low; db <= high; db += 12) {
+    rect(fx(db), y, 1, h, '#35414e');
+    rect(x, fy(db), w, 1, '#35414e');
+    text(String(db), fx(db), y + h + 31, 21, '#dce4ec', 'center');
+    text(String(db), x - 16, fy(db) + 7, 21, '#dce4ec', 'right');
+  }
+  text('INPUT (dB)', x + w / 2, 1063, 24, '#dce4ec', 'center');
+  text('OUTPUT (dB)', x, 213, 24);
+
+  g.save();
+  g.beginPath();
+  g.rect(x, y, w, h);
+  g.clip();
+  g.setLineDash([10, 8]);
+  g.strokeStyle = '#637080';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.moveTo(fx(low), fy(low));
+  g.lineTo(fx(high), fy(high));
+  g.stroke();
+  if (comp.Ready && comp.Enabled) {
+    g.strokeStyle = '#ffb800';
+    g.beginPath();
+    g.moveTo(fx(comp.Threshold), y);
+    g.lineTo(fx(comp.Threshold), y + h);
+    g.stroke();
+  }
+  if (comp.Curve?.length) {
+    g.setLineDash([]);
+    g.strokeStyle = comp.Enabled ? '#00d9ff' : '#aeb8c5';
+    g.lineWidth = 4;
+    g.beginPath();
+    comp.Curve.forEach((value, i) => {
+      if (i === 0) g.moveTo(fx(low), fy(value));
+      else g.lineTo(fx(low + i), fy(value));
+    });
+    g.stroke();
+  }
+  g.restore();
+
+  const status = comp.Ready ? (comp.Enabled ? 'ACTIVE' : 'BYPASS') : 'WAITING FOR DATA';
+  text(status, 1220, 213, 24, comp.Ready && comp.Enabled ? '#4ade80' : '#ffb800');
+  (comp.Settings || []).forEach((setting, i) => {
+    const yy = 245 + i * 74;
+    rect(1190, yy, 600, 66, '#171e27');
+    text(setting.Label, 1220, yy + 43, 27);
+    text(setting.Value, 1758, yy + 43, 30, '#dce4ec', 'right');
+  });
+  text('MODELLED TRANSFER CURVE', 1880, 1170, 22, '#dce4ec', 'right');
+}
+function drawNowPlaying(playback) {
+  if (!playback) return;
+  g.save();
+  g.beginPath();
+  g.rect(40, 1135, 1350, 62);
+  g.clip();
+  const stamp = playback.RecordedAt;
+  text(`▶ ${playback.Elapsed} / ${playback.Duration}   ${playback.Name}`, 40, stamp ? 1166 : 1170, 32, '#4ade80');
+  if (stamp) text(stamp, 40, 1192, 19, '#aeb8c5');
+  g.restore();
+}
+function drawPlayback(overlay) {
+  if (!overlay) return;
+  const sessions = overlay.Sessions || [];
+  rect(0, 0, 1920, 1200, 'rgba(0,0,0,.68)');
+  rect(72, 127, 1776, 945, '#1a212a');
+  text('SD RECORDINGS', 104, 173, 32);
+  if (!sessions.length) {
+    text(overlay.Status || 'No recordings', 104, 230);
+    return;
+  }
+  text(`${sessions.length} recordings`, 1816, 173, 24, '#dce4ec', 'right');
+  const width = 1712 / Math.ceil(sessions.length / 25);
+  sessions.forEach((name, index) => {
+    const x = 104 + Math.floor(index / 25) * width;
+    const y = 213 + (index % 25) * 32;
+    if (index === overlay.Selected) rect(x, y, width - 8, 30, '#25445a');
+    const stamp = overlay.RecordedAt?.[index];
+    let stampWidth = 0;
+    if (stamp) {
+      text(stamp, x + width - 16, y + 22, 19, '#aeb8c5', 'right');
+      stampWidth = g.measureText(stamp).width + 8;
+    }
+    g.save();
+    g.beginPath();
+    g.rect(x, y, Math.max(0, width - 16 - stampWidth), 30);
+    g.clip();
+    text(`${String(index + 1).padStart(2, '0')}  ${name}`, x + 8, y + 22, 23);
+    g.restore();
+  });
+}
+function draw(t){requestAnimationFrame(draw);if(t-prev<32)return;prev=t;const w=innerWidth,h=innerHeight;if(c.width!==w||c.height!==h){c.width=w;c.height=h}g.setTransform(w/1920,0,0,h/1200,0,0);rect(0,0,1920,1200,'#101318');let online=frame&&frame.Online&&t-last<1000; text('WING SATELLITE',40,55,32);text(online?'● CONNECTED':'● OFFLINE',960,55,26,online?'#4ade80':'#f87171','center');const sendBus = online && frame.SendBus;
+const modeLabel = sendBus
+  ? `BUS ${sendBus.Number}${sendBus.Name ? ` · ${sendBus.Name}` : ''}`
+  : frame?.Mode.toUpperCase() || 'WAITING';
+text(frame ? `F${frame.Layer} · ${modeLabel}` : modeLabel, 1880, 55, 28, '#aeb8c5', 'right');rect(40,85,1840,2,'#303943');
+if (online && (frame.Mode === 'dyn' || frame.Mode === 'dyn2')) {
+  drawComp(frame);
+  drawNowPlaying(frame.NowPlaying);
+  drawPlayback(frame.Playback);
+  return;
+}
+text('EXTENDER',485,125,24,'#aeb8c5','center');text('X-TOUCH',1320,125,24,'#aeb8c5','center');const top=170,bottom=970,H=bottom-top;for(let d of [0,-6,-12,-18,-24,-36,-48,-60,-72])text(d,65,bottom-H*scale(d)+8,20,'#aeb8c5','right');for(let i=0;i<17;i++){let a=frame?.Channels?.[i],x=80+i*104+(i>=8?12:0)+(i===16?10:0),db=online&&a?.DB!=null?a.DB:null;rect(x,150,96,945,a?.Selected?'#25445a':'#1a212a');if(paths[i]!==a?.Path||db===null){peaks[i]=-72;paths[i]=a?.Path}if(db!==null)peaks[i]=Math.max(db,(peaks[i]??-72)-.4);for(let j=0;j<48;j++){let d=-72+j*1.5;rect(x+25,bottom-(j+1)*H/48,46,H/48-3,db!==null&&db>=d?(d>=-3?'#ef4444':d>=-18?'#eab308':'#32c477'):'#29333e')}if(db!==null)rect(x+22,bottom-H*scale(peaks[i]),52,3,'#e5e7eb');text(db===null?'—':db<=-100?'−∞':db.toFixed(1),x+48,1005,24,'#dce4ec','center');rect(x+3,1020,90,39,colors[a?.Color??0]||colors[7]);g.save();g.beginPath();g.rect(x+3,1020,90,39);g.clip();text(a?.Name||'—',x+48,1047,19,'#fff','center');g.restore();text(i===16?(sendBus?`BUS ${sendBus.Number}`:'MAIN'):String(i+1),x+48,1085,19,'#aeb8c5','center');if(online&&a?.Mute)text('M',x+12,180,19,'#f87171');if(online&&a?.Solo)text('S',x+76,180,19,'#fde047');}rect(40,1120,1840,2,'#303943');text(online&&frame.Recording==='REC'?'● REC '+frame.Elapsed:'',40,1170,32,'#f87171');text('PASSIVE · METERING',1880,1170,24,'#aeb8c5','right');if(online){drawNowPlaying(frame.NowPlaying);drawPlayback(frame.Playback)}}requestAnimationFrame(draw);
 </script></body></html>

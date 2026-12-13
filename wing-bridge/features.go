@@ -119,3 +119,19 @@ func gainLabel(p Param, v float64) string {
 	}
 	return fmt.Sprintf("%s%+05.1f", prefix, v)
 }
+
+// X-Touch upper row below F1–F8, from left to right: SHIFT, OPTION,
+// READ/OFF, WRITE. MCU note order differs from the physical layout.
+var iemShortcutNotes = [...]byte{0x46, 0x47, 0x4a, 0x4b}
+
+func iemShortcut(offset, note int) int {
+	if offset != 8 {
+		return 0
+	}
+	for i, shortcut := range iemShortcutNotes {
+		if note == int(shortcut) {
+			return i + 1
+		}
+	}
+	return 0
+}

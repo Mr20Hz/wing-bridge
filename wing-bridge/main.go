@@ -77,10 +77,20 @@ func decode(b []byte) (string, Value) {
 	p, b := str(b)
 	t, b := str(b)
 	v := Value{At: time.Now()}
+	// WING-LIVE may encode a catalog as several OSC strings.
+	var list []string
+	isSessionList := strings.HasPrefix(p, "/cards/wlive/") &&
+		(strings.HasSuffix(p, "/$stat/sessionlist") || strings.HasSuffix(p, "/$stat/snamelist"))
 	for _, c := range strings.TrimPrefix(t, ",") {
 		switch c {
 		case 's':
 			v.Text, b = str(b)
+			if isSessionList {
+				if b == nil {
+					return "", Value{}
+				}
+				list = append(list, v.Text)
+			}
 		case 'f', 'i':
 			if len(b) < 4 {
 				return "", Value{}
@@ -99,6 +109,9 @@ func decode(b []byte) (string, Value) {
 		default:
 			return "", Value{}
 		}
+	}
+	if len(list) > 1 {
+		v.Text = strings.Join(list, "\n")
 	}
 	return p, v
 }
@@ -379,6 +392,16 @@ func main() {
 	var lastEQPress, lastDynPress time.Time
 	flip := false
 	previousMode := "pan"
+	enterSend := func() {
+		if mode == "send" {
+			return
+		}
+		previousMode = mode
+		mode = "send"
+		if layer > 2 {
+			layer, bank = 0, 0
+		}
+	}
 	var blocked [17]bool
 	var previousTargets [17]string
 	touch := [17]bool{}
@@ -419,7 +442,7 @@ func main() {
 				paths[i] = channel(i)
 			}
 			if c.EnableSatellite {
-				paths = append(paths, "/main/1")
+				paths = append(paths, masterChannel(mode, bus))
 			}
 			meter.setLayer(addr.IP, paths, activeMeters)
 		}
@@ -484,10 +507,7 @@ func main() {
 	}
 	fader := func(i int) Param {
 		if i == 16 {
-			if mode == "send" {
-				return Param{fmt.Sprintf("/bus/%d/fdr", bus), -144, 10, 1}
-			}
-			return Param{"/main/1/fdr", -144, 10, 1}
+			return Param{masterChannel(mode, bus) + "/fdr", -144, 10, 1}
 		}
 		if mode == "send" {
 			return sendParam(i)
@@ -520,6 +540,18 @@ func main() {
 		if p != "" {
 			conn.Write(packet(p, nil, false))
 		}
+	}
+	player := playback{
+		base: recBase, cache: cache, query: query, readOnly: c.ReadOnly,
+		want: -1, opening: -1,
+		send: func(data []byte) bool {
+			n, err := conn.Write(data)
+			if err != nil || n != len(data) {
+				log.Printf("Playback OSC: wrote %d/%d: %v", n, len(data), err)
+				return false
+			}
+			return true
+		},
 	}
 	for i := range previousTargets {
 		previousTargets[i] = fader(i).Path
@@ -601,7 +633,9 @@ func main() {
 					}
 				}
 			}
-			if time.Since(lastRecTimePoll) >= 250*time.Millisecond && textFresh(cache[recBase+"/$stat/state"], time.Now()) && cache[recBase+"/$stat/state"].Text == "REC" {
+			player.tick(now)
+			recState := player.state(now)
+			if now.Sub(lastRecTimePoll) >= 250*time.Millisecond && (recState == "REC" || recState == "PLAY") {
 				query(recBase + "/$stat/etime")
 				lastRecTimePoll = time.Now()
 			}
@@ -618,6 +652,9 @@ func main() {
 			}
 			if isComp(mode) && selected() != "" {
 				paths = append(paths, selected()+"/dyn/mdl")
+				if sat != nil {
+					paths = append(paths, satCompPaths(mode, selected())...)
+				}
 			}
 			if mode == "send" {
 				paths = append(paths, fmt.Sprintf("/bus/%d/$name", bus), fmt.Sprintf("/bus/%d/name", bus))
@@ -648,9 +685,18 @@ func main() {
 				for i := 0; i < 16; i++ {
 					paths[i] = channel(i)
 				}
-				paths[16] = "/main/1"
+				paths[16] = masterChannel(mode, bus)
 				f := satSnapshot(meter, cache, paths, layer, bank, selectedSlot(), mode, recBase, lastReply)
 				f.Selected = selected()
+				now := time.Now()
+				f.Playback = player.snapshot(now)
+				f.NowPlaying = player.nowPlaying(now)
+				if f.Online && isComp(mode) {
+					f.Comp = snapshotComp(cache, f.Selected, now, lastReply)
+				}
+				if f.Online && mode == "send" {
+					f.SendBus = snapshotSendBus(bus, cache, now)
+				}
 				if f.Online && isEQ(mode) {
 					f.EQ = snapshotEQ(cache, f.Selected, time.Now(), lastReply)
 				}
@@ -813,6 +859,13 @@ func main() {
 				m.lcdRows(rows)
 				m.send("colors", append(colors, 0xf7)...)
 				if m.offset == 8 {
+					for i, note := range iemShortcutNotes {
+						vel := byte(0)
+						if mode == "send" && bus == i+1 {
+							vel = 127
+						}
+						m.send(fmt.Sprintf("iem%d", i), 0x90, note, vel)
+					}
 					vel := byte(0)
 					if mode == "send" {
 						vel = 127
@@ -829,7 +882,16 @@ func main() {
 						recVel = 127
 					}
 					m.send("ledrec", 0x90, 0x5f, recVel)
-					digits := recordingDigits(state, cache[recBase+"/$stat/etime"], time.Now())
+					now := time.Now()
+					playVel := byte(0)
+					if player.state(now) == "PLAY" {
+						playVel = 127
+					}
+					m.send("ledplay", 0x90, transportPlay, playVel)
+					digits := player.display(now)
+					if recVel != 0 {
+						copy(digits[:], recordingDigits(state, cache[recBase+"/$stat/etime"], now))
+					}
 					for j := 0; j < 10; j++ {
 						m.send(fmt.Sprint("time", j), 0xb0, byte(0x40+j), digits[9-j])
 					}
@@ -908,6 +970,10 @@ func main() {
 					}
 				}
 				write(p.Path, v, false)
+				continue
+			}
+			if s == 0xb0 && a == transportWheel && ev.m.offset == 8 {
+				player.jog(z, time.Now())
 				continue
 			}
 			if s == 0xb0 && a >= 16 && a < 24 {
@@ -1020,6 +1086,14 @@ func main() {
 			if !on {
 				continue
 			}
+			if target := iemShortcut(ev.m.offset, a); target != 0 {
+				if mode != "send" || bus != target {
+					bus = target
+					enterSend()
+					refresh()
+				}
+				continue
+			}
 			ch := channel(i)
 			switch {
 			case a >= 0x20 && a <= 0x27 && mode == "gain":
@@ -1069,12 +1143,35 @@ func main() {
 				}
 			default:
 				switch a {
-				case 0x5d, 0x5f:
+				case transportPrevious, transportNext:
+					if ev.m.offset == 8 && time.Since(lastRec) >= time.Second {
+						delta := -1
+						if a == transportNext {
+							delta = 1
+						}
+						player.browse(delta, time.Now())
+					}
+					continue
+				case transportPlay:
+					if ev.m.offset == 8 && time.Since(lastRec) >= time.Second {
+						player.play(time.Now())
+					}
+					continue
+				case transportStop, transportRecord:
+					if ev.m.offset == 8 && a == transportStop && player.stop(time.Now()) {
+						lastRec = time.Now()
+						continue
+					}
+					if a == transportRecord && !player.altRequestedAt.IsZero() {
+						continue
+					}
 					if ev.m.offset != 8 || time.Since(lastRec) < time.Second {
 						continue
 					}
 					action := recorderAction(a, cache[recBase+"/$stat/state"], cache[recBase+"/$stat/sdstate"], cache["/cards/$type"], time.Now(), c.ReadOnly)
 					if action != "" {
+						player.cancel()
+						player.overlay = time.Time{}
 						lastRec = time.Now()
 						if _, err := conn.Write(stringPacket(recBase+"/$ctl/control", action)); err != nil {
 							log.Printf("Recorder: %v", err)
@@ -1091,14 +1188,7 @@ func main() {
 						trimMode = map[string]bool{}
 					}
 				case 0x29:
-					if mode != "send" {
-						previousMode = mode
-						mode = "send"
-						if layer > 2 {
-							layer = 0
-							bank = 0
-						}
-					}
+					enterSend()
 				case 0x2a:
 					mode = "pan"
 				case 0x2b:
@@ -1137,13 +1227,8 @@ func main() {
 						mode = previousMode
 						flip = false
 					} else {
-						previousMode = mode
-						mode = "send"
+						enterSend()
 						flip = true
-						if layer > 2 {
-							layer = 0
-							bank = 0
-						}
 					}
 				default:
 					continue

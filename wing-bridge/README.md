@@ -73,3 +73,61 @@ Input channels 1–40 synchronize via /$ctl/$stat/selidx. Other groups are local
 
 ## 0.12.4.1 – SELECT feedback index fix
 Prefer numeric display string in WING selection replies over absolute enum index. Plain integer replies retain previous mapping. Hardware reply format remains to be confirmed.
+
+## WING-LIVE playback
+
+Playback uses the SD slot configured by `RecordingSDCard`. On the X-Touch, use
+`<<` and `>>` while stopped to select a session. The Satellite shows the SD
+recording list for five seconds and highlights the selection. The X-Touch
+timecode display shows the first ten supported characters of the session name
+when available. The list falls back to the recording timestamp or session
+number if the WING does not return the names. The recording timer takes
+priority while recording.
+
+Press PLAY to start the selected session and STOP to end playback or recording.
+The X-Touch PLAY LED lights while the WING reports active playback.
+During playback, the Satellite displays the active session name and elapsed
+time / total duration. Turn the jog wheel for jumps of one second per step. Card
+writes are disabled in ReadOnly mode. Playback uses the WING's existing
+routing and WING-LIVE playback settings. Verify session selection, display and
+seeking on the console before using playback during a rehearsal.
+
+## Satellite compressor view
+
+The GTK Satellite and browser view show the selected input or AUX channel's
+standard COMP on both DYN pages. The static input/output curve uses the current
+threshold, ratio, makeup gain, mix and an estimated soft-knee width. Attack,
+release, hold and auto are displayed as settings. Bypass shows unity. The
+curve is a model of the settings and does not display live gain reduction.
+
+## IEM bus shortcuts
+
+On the X-Touch, the first four buttons directly beneath F1–F8 open Sends on
+Faders for buses 1–4. From left to right the buttons are SHIFT (Bard),
+OPTION (Freddy), READ/OFF (Tim), and WRITE (Hendrik).
+The lit shortcut follows the active bus. The X-Touch FLIP button still exits
+Sends on Faders, and the first X-Touch rotary still switches buses. The
+Satellite shows the number and WING name of the current target bus, including
+after rotary changes. The Satellite master meter follows that bus in Sends on
+Faders and returns to Main on exit.
+
+### Global inputs during playback
+
+PLAY switches the WING global input to ALT before starting playback. STOP
+returns it to MAIN. The Bridge also restores MAIN when it sees playback end
+or the start times out. This uses the WING's existing Global Input Select
+Enable channel mask. Set those channels' ALT sources to the matching
+WING-LIVE returns on the console. If WING-LIVE's own Auto Play setting is
+configured, use KEEP or ALT so it agrees with the Bridge.
+
+### Satellite autostart on Raspberry Pi OS Desktop
+
+After installing the Satellite, run these commands as the desktop user:
+
+```sh
+mkdir -p ~/.config/autostart
+install -m 644 wing-satellite/wing-satellite.desktop ~/.config/autostart/
+```
+
+The Satellite starts fullscreen when that user's graphical session starts.
+For startup without a manual login, enable Desktop Autologin on the Pi.

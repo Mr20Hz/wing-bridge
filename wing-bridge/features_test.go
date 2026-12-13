@@ -84,3 +84,15 @@ func TestTrimMode(t *testing.T) {
 		t.Fatal(g)
 	}
 }
+
+func TestIEMShortcutsUseFirstFourButtonsBelowFunctionRow(t *testing.T) {
+	wantBuses := map[int]int{0x46: 1, 0x47: 2, 0x4a: 3, 0x4b: 4}
+	for note := 0; note < 128; note++ {
+		if got, want := iemShortcut(8, note), wantBuses[note]; got != want {
+			t.Errorf("X-Touch note %02x: bus %d, want %d", note, got, want)
+		}
+		if got := iemShortcut(0, note); got != 0 {
+			t.Errorf("Extender note %02x unexpectedly selects bus %d", note, got)
+		}
+	}
+}
