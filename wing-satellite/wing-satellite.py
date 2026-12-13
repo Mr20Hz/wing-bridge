@@ -219,6 +219,7 @@ class View:
             return
         sessions = overlay.get('Sessions') or []
         selected = overlay.get('Selected', -1)
+        recorded = overlay.get('RecordedAt') or []
         self.cr.set_source_rgba(0, 0, 0, .68)
         self.cr.paint()
         self.rect(72, 127, 1776, 945, '#1a212a')
@@ -234,8 +235,13 @@ class View:
             x, y = 104 + column * width, 213 + row * 32
             if index == selected:
                 self.rect(x, y, width - 8, 30, '#25445a')
+            stamp = recorded[index] if index < len(recorded) else ''
+            stamp_width = 0
+            if stamp:
+                self.text(stamp, x + width - 16, y + 15, 19, '#aeb8c5', 'e')
+                stamp_width = self.cr.text_extents(stamp)[2] + 8
             self.cr.save()
-            self.cr.rectangle(x, y, width - 8, 30)
+            self.cr.rectangle(x, y, max(0, width - 16 - stamp_width), 30)
             self.cr.clip()
             self.text(f'{index + 1:02d}  {name}', x + 8, y + 15, 23, anchor='w')
             self.cr.restore()
@@ -247,7 +253,10 @@ class View:
         self.cr.rectangle(40, 1135, 1350, 62)
         self.cr.clip()
         label = f"▶ {playback['Elapsed']} / {playback['Duration']}   {playback['Name']}"
-        self.text(label, 40, 1170, 32, '#4ade80', 'w')
+        stamp = playback.get('RecordedAt')
+        self.text(label, 40, 1158 if stamp else 1170, 32, '#4ade80', 'w')
+        if stamp:
+            self.text(stamp, 40, 1186, 19, '#aeb8c5', 'w')
         self.cr.restore()
 
     def draw(self,widget,cr):

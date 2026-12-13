@@ -16,13 +16,15 @@ const (
 )
 
 type playbackOverlay struct {
-	Sessions []string
-	Selected int
-	Status   string
+	Sessions   []string
+	RecordedAt []string `json:",omitempty"`
+	Selected   int
+	Status     string
 }
 
 type playbackStatus struct {
 	Name, Elapsed, Duration string
+	RecordedAt              string `json:",omitempty"`
 }
 
 const globalInputPath = "/io/altsw"
@@ -298,7 +300,18 @@ func (p *playback) seek(now time.Time) {
 	}
 }
 
-func (p *playback) sessions(now time.Time) []string {
+type recordingSession struct {
+	name, recordedAt string
+}
+
+func (s recordingSession) label(index int) string {
+	if s.name != "" {
+		return s.name
+	}
+	return fmt.Sprintf("Session %d", index+1)
+}
+
+func (p *playback) sessions(now time.Time) []recordingSession {
 	count := p.index("sessions", 100, now)
 	if count <= 0 {
 		return nil
@@ -311,15 +324,13 @@ func (p *playback) sessions(now time.Time) []string {
 	if dates == nil {
 		dates = sessionNames(p.cache[p.base+"/$stat"].Text, "sessionlist", count)
 	}
-	sessions := make([]string, count)
+	sessions := make([]recordingSession, count)
 	for i := range sessions {
-		switch {
-		case names != nil && names[i] != "":
-			sessions[i] = names[i]
-		case dates != nil && dates[i] != "":
-			sessions[i] = dates[i]
-		default:
-			sessions[i] = fmt.Sprintf("Session %d", i+1)
+		if names != nil {
+			sessions[i].name = names[i]
+		}
+		if dates != nil {
+			sessions[i].recordedAt = dates[i]
 		}
 	}
 	return sessions
@@ -376,8 +387,12 @@ func (p *playback) snapshot(now time.Time) *playbackOverlay {
 	}
 	frame := &playbackOverlay{Selected: -1}
 	if p.ready(now) {
-		frame.Sessions = p.sessions(now)
-		frame.Selected = p.selected(len(frame.Sessions), now)
+		sessions := p.sessions(now)
+		for i, session := range sessions {
+			frame.Sessions = append(frame.Sessions, session.label(i))
+			frame.RecordedAt = append(frame.RecordedAt, session.recordedAt)
+		}
+		frame.Selected = p.selected(len(sessions), now)
 		switch p.index("sessions", 100, now) {
 		case -1:
 			frame.Status = "Loading recordings…"
@@ -402,7 +417,8 @@ func (p *playback) nowPlaying(now time.Time) *playbackStatus {
 	sessions := p.sessions(now)
 	// The browser cursor can be ahead of the console. Use the actual session.
 	if current := p.index("sessionpos", len(sessions)-1, now); current >= 0 {
-		status.Name = sessions[current]
+		status.Name = sessions[current].label(current)
+		status.RecordedAt = sessions[current].recordedAt
 	}
 	return status
 }
@@ -420,7 +436,11 @@ func (p *playback) display(now time.Time) (digits [10]byte) {
 	if p.ready(now) && !p.catalog.IsZero() {
 		sessions := p.sessions(now)
 		if i := p.selected(len(sessions), now); i >= 0 {
-			name = sessions[i]
+			session := sessions[i]
+			name = session.label(i)
+			if session.name == "" && session.recordedAt != "" {
+				name = session.recordedAt
+			}
 		}
 	}
 	for i := range digits {

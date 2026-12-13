@@ -69,7 +69,9 @@ function drawNowPlaying(playback) {
   g.beginPath();
   g.rect(40, 1135, 1350, 62);
   g.clip();
-  text(`▶ ${playback.Elapsed} / ${playback.Duration}   ${playback.Name}`, 40, 1170, 32, '#4ade80');
+  const stamp = playback.RecordedAt;
+  text(`▶ ${playback.Elapsed} / ${playback.Duration}   ${playback.Name}`, 40, stamp ? 1166 : 1170, 32, '#4ade80');
+  if (stamp) text(stamp, 40, 1192, 19, '#aeb8c5');
   g.restore();
 }
 function drawPlayback(overlay) {
@@ -88,9 +90,15 @@ function drawPlayback(overlay) {
     const x = 104 + Math.floor(index / 25) * width;
     const y = 213 + (index % 25) * 32;
     if (index === overlay.Selected) rect(x, y, width - 8, 30, '#25445a');
+    const stamp = overlay.RecordedAt?.[index];
+    let stampWidth = 0;
+    if (stamp) {
+      text(stamp, x + width - 16, y + 22, 19, '#aeb8c5', 'right');
+      stampWidth = g.measureText(stamp).width + 8;
+    }
     g.save();
     g.beginPath();
-    g.rect(x, y, width - 8, 30);
+    g.rect(x, y, Math.max(0, width - 16 - stampWidth), 30);
     g.clip();
     text(`${String(index + 1).padStart(2, '0')}  ${name}`, x + 8, y + 22, 23);
     g.restore();

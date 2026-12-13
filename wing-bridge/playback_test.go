@@ -128,7 +128,7 @@ func TestPlaybackCatalogAndDisplay(t *testing.T) {
 	}
 	p.cache[path] = names
 	p.cache[p.base+"/$stat/sessionlist"] = Value{Text: "Date 1, Date 2, Date 3", At: now}
-	want := []string{"Take A, B", "Date 2", "Third"}
+	want := []recordingSession{{"Take A, B", "Date 1"}, {"", "Date 2"}, {"Third", "Date 3"}}
 	if got := p.sessions(now); !reflect.DeepEqual(got, want) {
 		t.Fatalf("sessions: %q", got)
 	}
@@ -146,8 +146,11 @@ func TestNowPlayingUsesActiveSessionAndFreshTimes(t *testing.T) {
 	p.cache[p.base+"/$stat/etime"] = Value{Numeric: true, N: 62000, At: now}
 	p.cache[p.base+"/$stat/sessionlen"] = Value{Numeric: true, N: 3723000, At: now}
 	p.want, p.overlay = 2, now.Add(time.Second)
-
-	want := playbackStatus{Name: "Second Take", Elapsed: "00:01:02", Duration: "01:02:03"}
+	p.cache[p.base+"/$stat/sessionlist"] = Value{Text: "2026-12-10 18:00:00, 2026-12-11 19:42:08, 2026-12-12 20:10:00", At: now}
+	if got := p.snapshot(now); got.RecordedAt[got.Selected] != "2026-12-12 20:10:00" {
+		t.Fatalf("selected recording timestamp: %+v", got)
+	}
+	want := playbackStatus{Name: "Second Take", Elapsed: "00:01:02", Duration: "01:02:03", RecordedAt: "2026-12-11 19:42:08"}
 	if got := p.nowPlaying(now); got == nil || *got != want {
 		t.Fatalf("now playing: %+v", got)
 	}
