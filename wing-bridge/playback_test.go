@@ -20,7 +20,7 @@ func playbackTestPlayer(now time.Time, state string) (*playback, *[]playbackWrit
 			"/cards/$type":             {Text: "WLIVE", At: now},
 			base + "/$stat/sdstate":    {Text: "READY", At: now},
 			base + "/$stat/state":      {Text: state, At: now},
-			base + "/$stat/sessionpos": {Numeric: true, N: 0, At: now},
+			base + "/$stat/sessionpos": {Numeric: true, N: 1, At: now},
 			base + "/$stat/sessions":   {Numeric: true, N: 3, At: now},
 		},
 		query: func(string) {},
@@ -43,19 +43,19 @@ func TestPlaybackWaitsForSelectedSession(t *testing.T) {
 	p.browse(1, now.Add(time.Millisecond))
 	p.play(now.Add(time.Millisecond))
 	p.tick(now.Add(time.Millisecond))
-	if len(*writes) != 1 || (*writes)[0] != (playbackWrite{p.base + "/$ctl/opensession", "", 1}) {
+	if len(*writes) != 1 || (*writes)[0] != (playbackWrite{p.base + "/$ctl/opensession", "", 2}) {
 		t.Fatalf("first request: %v", *writes)
 	}
 	snapshot := p.snapshot(now.Add(time.Millisecond))
 	if snapshot.Selected != 2 || !reflect.DeepEqual(snapshot.Sessions, []string{"Take One", "Take Two", "Take Three"}) {
 		t.Fatalf("overlay: %+v", snapshot)
 	}
-	p.cache[p.base+"/$stat/sessionpos"] = Value{Numeric: true, N: 1, At: now.Add(2 * time.Millisecond)}
+	p.cache[p.base+"/$stat/sessionpos"] = Value{Numeric: true, N: 2, At: now.Add(2 * time.Millisecond)}
 	p.tick(now.Add(2 * time.Millisecond))
-	if len(*writes) != 2 || (*writes)[1] != (playbackWrite{p.base + "/$ctl/opensession", "", 2}) {
+	if len(*writes) != 2 || (*writes)[1] != (playbackWrite{p.base + "/$ctl/opensession", "", 3}) {
 		t.Fatalf("second request: %v", *writes)
 	}
-	p.cache[p.base+"/$stat/sessionpos"] = Value{Numeric: true, N: 2, At: now.Add(3 * time.Millisecond)}
+	p.cache[p.base+"/$stat/sessionpos"] = Value{Numeric: true, N: 3, At: now.Add(3 * time.Millisecond)}
 	p.tick(now.Add(3 * time.Millisecond))
 	if len(*writes) != 3 || (*writes)[2] != (playbackWrite{globalInputPath, "", 1}) {
 		t.Fatalf("ALT must precede playback: %v", *writes)
@@ -127,8 +127,8 @@ func TestPlaybackCatalogAndDisplay(t *testing.T) {
 		t.Fatal(decodedPath)
 	}
 	p.cache[path] = names
-	p.cache[p.base+"/$stat/sessionlist"] = Value{Text: "Date 1, Date 2, Date 3", At: now}
-	want := []recordingSession{{"Take A, B", "Date 1"}, {"", "Date 2"}, {"Third", "Date 3"}}
+	p.cache[p.base+"/$stat/sessionlist"] = Value{Text: "2026-12-10 18:00:00, 2026-12-11 19:42:08, 2026-12-12 20:10:00,", At: now}
+	want := []recordingSession{{"Take A, B", "2026-12-10 18:00:00"}, {"", "2026-12-11 19:42:08"}, {"Third", "2026-12-12 20:10:00"}}
 	if got := p.sessions(now); !reflect.DeepEqual(got, want) {
 		t.Fatalf("sessions: %q", got)
 	}
@@ -142,7 +142,7 @@ func TestNowPlayingUsesActiveSessionAndFreshTimes(t *testing.T) {
 	now := time.Now()
 	p, _ := playbackTestPlayer(now, "PLAY")
 	p.cache[p.base+"/$stat/snamelist"] = Value{Text: "First Take, Second Take, Third Take", At: now}
-	p.cache[p.base+"/$stat/sessionpos"] = Value{Numeric: true, N: 1, At: now}
+	p.cache[p.base+"/$stat/sessionpos"] = Value{Numeric: true, N: 2, At: now}
 	p.cache[p.base+"/$stat/etime"] = Value{Numeric: true, N: 62000, At: now}
 	p.cache[p.base+"/$stat/sessionlen"] = Value{Numeric: true, N: 3723000, At: now}
 	p.want, p.overlay = 2, now.Add(time.Second)
@@ -197,5 +197,77 @@ func TestPlaybackRestoresMainAtEnd(t *testing.T) {
 	}
 	if !reflect.DeepEqual(*writes, want) {
 		t.Fatalf("natural end: got %v, want %v", *writes, want)
+	}
+}
+
+func TestPlaybackTimestampNodeFallback(t *testing.T) {
+	now := time.Now()
+	p, _ := playbackTestPlayer(now, "STOP")
+	p.overlay = now.Add(time.Second)
+	p.cache[p.base+"/$stat/snamelist"] = Value{Text: "First, Second, Third"}
+	// The scalar response lacks the complete list. The node wraps the list
+	// and includes an unrelated timestamp in a different status field.
+	p.cache[p.base+"/$stat/sessionlist"] = Value{Text: "2026-12-10 18:00:00"}
+	path, node := decode(stringPacket(p.base+"/$stat",
+		"$sessionlist  2026-12-10 18:00:00,\n"+
+			"  2026-12-11\t19:42:08, 2026-12-12 20:10:00, r/o string\n"+
+			"$markerlist  2026-12-14 08:00:00 r/o string"))
+	p.cache[path] = node
+	got := p.snapshot(now)
+	want := []string{"2026-12-10 18:00:00", "2026-12-11 19:42:08", "2026-12-12 20:10:00"}
+	if !reflect.DeepEqual(got.RecordedAt, want) || !reflect.DeepEqual(got.Sessions, []string{"First", "Second", "Third"}) {
+		t.Fatalf("recording overlay: %+v", got)
+	}
+	delete(p.cache, path)
+	if got := p.snapshot(now); !reflect.DeepEqual(got.RecordedAt, []string{"", "", ""}) {
+		t.Fatalf("partial reply misassigned timestamp: %+v", got)
+	}
+}
+
+func TestPlaybackSessionNumbersMatchWing(t *testing.T) {
+	now := time.Now()
+	p, _ := playbackTestPlayer(now, "STOP")
+	p.overlay = now.Add(time.Second)
+	p.cache[p.base+"/$stat/sessions"] = Value{Numeric: true, N: 14, At: now}
+
+	frame := p.snapshot(now)
+	if frame.Selected != 0 || frame.Sessions[0] != "Session 14" || frame.Sessions[13] != "Session 1" {
+		t.Fatalf("newest first with WING numbering: %+v", frame)
+	}
+
+	p.cache[p.base+"/$stat/state"] = Value{Text: "PLAY", At: now}
+	p.cache[p.base+"/$stat/sessionpos"] = Value{Numeric: true, N: 14, At: now}
+	if got := p.nowPlaying(now); got == nil || got.Name != "Session 1" {
+		t.Fatalf("oldest session now playing: %+v", got)
+	}
+}
+
+func TestPlaybackCanOpenFirstRow(t *testing.T) {
+	now := time.Now()
+	p, writes := playbackTestPlayer(now, "STOP")
+	p.catalog = now
+	path := p.base + "/$stat/sessionpos"
+	p.cache[path] = Value{Numeric: true, N: 2, At: now}
+	p.browse(-1, now)
+	p.tick(now)
+	want := []playbackWrite{{p.base + "/$ctl/opensession", "", 1}}
+	if !reflect.DeepEqual(*writes, want) {
+		t.Fatalf("opening first row: got %v, want %v", *writes, want)
+	}
+	for _, elapsed := range []time.Duration{time.Millisecond, 2 * time.Second} {
+		replyTime := now.Add(elapsed)
+		for key, value := range p.cache {
+			value.At = replyTime
+			p.cache[key] = value
+		}
+		p.cache[path] = Value{Numeric: true, N: 1, At: replyTime}
+		p.tick(replyTime)
+		if frame := p.snapshot(replyTime); frame == nil || frame.Selected != 0 {
+			t.Fatalf("first row after confirmation: %+v", frame)
+		}
+	}
+	p.cache[path] = Value{Numeric: true, N: 0, At: now}
+	if got := p.sessionIndex(3, now); got != -1 {
+		t.Fatalf("zero position mapped to row %d", got)
 	}
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -219,12 +220,21 @@ func (p *playback) tick(now time.Time) {
 	p.selectSession(state, now)
 }
 
+// WING-LIVE reports positions starting at 1. Zero means no open session.
+func (p *playback) sessionIndex(count int, now time.Time) int {
+	position := p.index("sessionpos", count, now)
+	if position < 1 {
+		return -1
+	}
+	return position - 1
+}
+
 func (p *playback) selectSession(state string, now time.Time) {
 	count := p.index("sessions", 100, now)
 	if count <= 0 {
 		return
 	}
-	current := p.index("sessionpos", count-1, now)
+	current := p.sessionIndex(count, now)
 	// Wait for the console to acknowledge each open before opening another
 	// session or honoring a Play press received during navigation.
 	if p.opening >= 0 {
@@ -259,7 +269,7 @@ func (p *playback) selectSession(state string, now time.Time) {
 		return
 	}
 	if p.want >= 0 && p.want != current && state == "STOP" {
-		target := float64(p.want)
+		target := float64(p.want + 1)
 		if p.want < count && p.send(packet(p.base+"/$ctl/opensession", &target, true)) {
 			p.opening, p.openedAt = p.want, now
 			p.query(p.base + "/$stat/sessionpos")
@@ -304,11 +314,11 @@ type recordingSession struct {
 	name, recordedAt string
 }
 
-func (s recordingSession) label(index int) string {
+func (s recordingSession) label(number int) string {
 	if s.name != "" {
 		return s.name
 	}
-	return fmt.Sprintf("Session %d", index+1)
+	return fmt.Sprintf("Session %d", number)
 }
 
 func (p *playback) sessions(now time.Time) []recordingSession {
@@ -320,9 +330,9 @@ func (p *playback) sessions(now time.Time) []recordingSession {
 	if names == nil {
 		names = splitSessionList(p.status("snamelist").Text, count)
 	}
-	dates := splitSessionList(p.status("sessionlist").Text, count)
+	dates := sessionTimestamps(p.status("sessionlist").Text, count)
 	if dates == nil {
-		dates = sessionNames(p.cache[p.base+"/$stat"].Text, "sessionlist", count)
+		dates = sessionTimestamps(sessionField(p.cache[p.base+"/$stat"].Text, "sessionlist"), count)
 	}
 	sessions := make([]recordingSession, count)
 	for i := range sessions {
@@ -337,20 +347,53 @@ func (p *playback) sessions(now time.Time) []recordingSession {
 }
 
 func sessionNames(node, field string, count int) []string {
-	// The WING's '#' node description includes values for read-only fields.
-	// In particular, the regular snamelist parameter only returns one name.
+	return splitSessionList(sessionField(node, field), count)
+}
+
+// A '#' node description includes read-only values. List fields may span
+// multiple lines, so consume the value through the next status field.
+func sessionField(node, field string) string {
+	var lines []string
+	key := "$" + field
 	for _, line := range strings.Split(node, "\n") {
 		line = strings.TrimSpace(line)
-		if !strings.HasPrefix(line, "$"+field+" ") && !strings.HasPrefix(line, "$"+field+"\t") {
+		if strings.HasPrefix(line, key+" ") || strings.HasPrefix(line, key+"\t") {
+			lines = append(lines, strings.TrimSpace(line[len(key):]))
 			continue
 		}
-		value := strings.TrimSpace(line[len(field)+1:])
-		if end := strings.LastIndex(value, " r/o "); end >= 0 {
-			value = value[:end]
+		if len(lines) > 0 {
+			if strings.HasPrefix(line, "$") {
+				break
+			}
+			lines = append(lines, line)
 		}
-		return splitSessionList(value, count)
 	}
-	return nil
+	value := strings.Join(lines, "\n")
+	if end := strings.LastIndex(value, " r/o "); end >= 0 {
+		return value[:end]
+	}
+	return value
+}
+
+const wingRecordingTimeLayout = "2006-01-02 15:04:05"
+
+var wingRecordingTime = regexp.MustCompile(`\b[0-9]{4}-[0-9]{2}-[0-9]{2}[ \t\r\n]+[0-9]{2}:[0-9]{2}:[0-9]{2}\b`)
+
+func sessionTimestamps(value string, count int) []string {
+	// Read timestamps independently of display names and separators. Installations
+	// can only pair an unindexed reply with the session list if the counts agree.
+	stamps := wingRecordingTime.FindAllString(value, count+1)
+	if len(stamps) != count {
+		return nil
+	}
+	for i, stamp := range stamps {
+		stamp = strings.Join(strings.Fields(stamp), " ")
+		if _, err := time.Parse(wingRecordingTimeLayout, stamp); err != nil {
+			stamp = ""
+		}
+		stamps[i] = stamp
+	}
+	return stamps
 }
 
 func splitSessionList(value string, count int) []string {
@@ -378,7 +421,7 @@ func (p *playback) selected(count int, now time.Time) int {
 	if p.want >= 0 && p.want < count && now.Before(p.overlay) {
 		return p.want
 	}
-	return p.index("sessionpos", count-1, now)
+	return p.sessionIndex(count, now)
 }
 
 func (p *playback) snapshot(now time.Time) *playbackOverlay {
@@ -389,7 +432,9 @@ func (p *playback) snapshot(now time.Time) *playbackOverlay {
 	if p.ready(now) {
 		sessions := p.sessions(now)
 		for i, session := range sessions {
-			frame.Sessions = append(frame.Sessions, session.label(i))
+			// The WING lists newest first and labels that row with the
+			// highest session number. Selection still uses OSC indices.
+			frame.Sessions = append(frame.Sessions, session.label(len(sessions)-i))
 			frame.RecordedAt = append(frame.RecordedAt, session.recordedAt)
 		}
 		frame.Selected = p.selected(len(sessions), now)
@@ -416,8 +461,8 @@ func (p *playback) nowPlaying(now time.Time) *playbackStatus {
 	}
 	sessions := p.sessions(now)
 	// The browser cursor can be ahead of the console. Use the actual session.
-	if current := p.index("sessionpos", len(sessions)-1, now); current >= 0 {
-		status.Name = sessions[current].label(current)
+	if current := p.sessionIndex(len(sessions), now); current >= 0 {
+		status.Name = sessions[current].label(len(sessions) - current)
 		status.RecordedAt = sessions[current].recordedAt
 	}
 	return status
@@ -437,7 +482,7 @@ func (p *playback) display(now time.Time) (digits [10]byte) {
 		sessions := p.sessions(now)
 		if i := p.selected(len(sessions), now); i >= 0 {
 			session := sessions[i]
-			name = session.label(i)
+			name = session.label(len(sessions) - i)
 			if session.name == "" && session.recordedAt != "" {
 				name = session.recordedAt
 			}

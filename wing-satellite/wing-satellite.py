@@ -243,7 +243,7 @@ class View:
             self.cr.save()
             self.cr.rectangle(x, y, max(0, width - 16 - stamp_width), 30)
             self.cr.clip()
-            self.text(f'{index + 1:02d}  {name}', x + 8, y + 15, 23, anchor='w')
+            self.text(f'{len(sessions) - index:02d}  {name}', x + 8, y + 15, 23, anchor='w')
             self.cr.restore()
 
     def draw_now_playing(self, playback):

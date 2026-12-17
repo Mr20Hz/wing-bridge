@@ -100,7 +100,7 @@ function drawPlayback(overlay) {
     g.beginPath();
     g.rect(x, y, Math.max(0, width - 16 - stampWidth), 30);
     g.clip();
-    text(`${String(index + 1).padStart(2, '0')}  ${name}`, x + 8, y + 22, 23);
+    text(`${String(sessions.length - index).padStart(2, '0')}  ${name}`, x + 8, y + 22, 23);
     g.restore();
   });
 }
