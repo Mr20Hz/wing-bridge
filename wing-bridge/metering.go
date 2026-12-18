@@ -87,9 +87,12 @@ func (m *meters) get(path string) float64 {
 	}
 	return v.db
 }
+
+// Map WING levels to the controller LEDs. Intermediate steps are biased
+// 3 dB earlier to make normal signal levels easier to see.
 func meterLevel(db float64) byte {
 	var level byte
-	for _, t := range []float64{-72, -60, -48, -40, -32, -26, -21, -18, -12, -6, -3, 0} {
+	for _, t := range []float64{-72, -63, -51, -43, -35, -29, -24, -21, -15, -9, -3, 0} {
 		if db >= t {
 			level++
 		}

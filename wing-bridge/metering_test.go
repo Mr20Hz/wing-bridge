@@ -28,7 +28,11 @@ func TestMeterScale(t *testing.T) {
 	for _, tc := range []struct {
 		db   float64
 		want byte
-	}{{-128, 0}, {-72, 1}, {-40, 4}, {-26, 6}, {-18, 8}, {-12, 9}, {-6, 10}, {-3, 11}, {0, 12}} {
+	}{
+		{-128, 0}, {-72.01, 0}, {-72, 1}, {-63, 2}, {-43, 4},
+		{-30, 5}, {-29, 6}, {-24, 7}, {-21, 8}, {-15, 9},
+		{-9, 10}, {-3.01, 10}, {-3, 11}, {-0.01, 11}, {0, 12},
+	} {
 		if got := meterLevel(tc.db); got != tc.want {
 			t.Errorf("%v dB: got %d want %d", tc.db, got, tc.want)
 		}
